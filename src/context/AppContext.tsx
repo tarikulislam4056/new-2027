@@ -2571,6 +2571,246 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     currentUserRef.current = currentUser;
   }, [currentUser]);
 
+  // Synchronous collection refs ensuring zero stale React closure latency during instant persistence & server pushes
+  const companySettingsRef = useRef<CompanySettings>(companySettings);
+  companySettingsRef.current = companySettings;
+
+  const categoriesRef = useRef<Category[]>(categories);
+  categoriesRef.current = categories;
+
+  const partiesRef = useRef<Party[]>(parties);
+  partiesRef.current = parties;
+
+  const walletsRef = useRef<Wallet[]>(wallets);
+  walletsRef.current = wallets;
+
+  const saleInvoicesRef = useRef<SaleInvoice[]>(saleInvoices);
+  saleInvoicesRef.current = saleInvoices;
+
+  const deletedSaleInvoicesRef = useRef<DeletedSaleInvoice[]>(deletedSaleInvoices);
+  deletedSaleInvoicesRef.current = deletedSaleInvoices;
+
+  const saleReturnsRef = useRef<SaleReturn[]>(saleReturns);
+  saleReturnsRef.current = saleReturns;
+
+  const purchaseInvoicesRef = useRef<PurchaseInvoice[]>(purchaseInvoices);
+  purchaseInvoicesRef.current = purchaseInvoices;
+
+  const deletedPurchaseInvoicesRef = useRef<DeletedPurchaseInvoice[]>(deletedPurchaseInvoices);
+  deletedPurchaseInvoicesRef.current = deletedPurchaseInvoices;
+
+  const purchaseReturnsRef = useRef<PurchaseReturn[]>(purchaseReturns);
+  purchaseReturnsRef.current = purchaseReturns;
+
+  const purchaseOrdersRef = useRef<PurchaseOrder[]>(purchaseOrders);
+  purchaseOrdersRef.current = purchaseOrders;
+
+  const quotationsRef = useRef<Quotation[]>(quotations);
+  quotationsRef.current = quotations;
+
+  const salesOrdersRef = useRef<SalesOrder[]>(salesOrders);
+  salesOrdersRef.current = salesOrders;
+
+  const expiredReturnLogsRef = useRef<ExpiredReturnLog[]>(expiredReturnLogs);
+  expiredReturnLogsRef.current = expiredReturnLogs;
+
+  const installmentSchemesRef = useRef<InstallmentScheme[]>(installmentSchemes);
+  installmentSchemesRef.current = installmentSchemes;
+
+  const employeesRef = useRef<Employee[]>(employees);
+  employeesRef.current = employees;
+
+  const employeeAttendancesRef = useRef<EmployeeAttendance[]>(employeeAttendances);
+  employeeAttendancesRef.current = employeeAttendances;
+
+  const advanceSalariesRef = useRef<AdvanceSalary[]>(advanceSalaries);
+  advanceSalariesRef.current = advanceSalaries;
+
+  const payrollHistoryRef = useRef<PayrollEntry[]>(payrollHistory);
+  payrollHistoryRef.current = payrollHistory;
+
+  const expenseCategoriesRef = useRef<ExpenseCategory[]>(expenseCategories);
+  expenseCategoriesRef.current = expenseCategories;
+
+  const expenseVouchersRef = useRef<ExpenseVoucher[]>(expenseVouchers);
+  expenseVouchersRef.current = expenseVouchers;
+
+  const dayBookEntriesRef = useRef<DayBookEntry[]>(dayBookEntries);
+  dayBookEntriesRef.current = dayBookEntries;
+
+  const cashAdjustmentsRef = useRef<CashAdjustment[]>(cashAdjustments);
+  cashAdjustmentsRef.current = cashAdjustments;
+
+  const activityLogsRef = useRef<ActivityLog[]>(activityLogs);
+  activityLogsRef.current = activityLogs;
+
+  const smsConfigRef = useRef<SmsConfig>(smsConfig);
+  smsConfigRef.current = smsConfig;
+
+  const smsLogsRef = useRef<SmsLog[]>(smsLogs);
+  smsLogsRef.current = smsLogs;
+
+  const warrantyPoliciesRef = useRef<WarrantyPolicy[]>(warrantyPolicies);
+  warrantyPoliciesRef.current = warrantyPolicies;
+
+  const warrantyRecordsRef = useRef<WarrantyRecord[]>(warrantyRecords);
+  warrantyRecordsRef.current = warrantyRecords;
+
+  const warrantyClaimsRef = useRef<WarrantyClaim[]>(warrantyClaims);
+  warrantyClaimsRef.current = warrantyClaims;
+
+  const diseaseMasterRef = useRef<DiseaseMasterEntry[]>(diseaseMaster);
+  diseaseMasterRef.current = diseaseMaster;
+
+  const diseaseCategoriesRef = useRef<DiseaseCategoryItem[]>(diseaseCategories);
+  diseaseCategoriesRef.current = diseaseCategories;
+
+  const languageRef = useRef<Language>(language);
+  languageRef.current = language;
+
+  const themeRef = useRef<Theme>(theme);
+  themeRef.current = theme;
+
+  const deletedProductIdsRef = useRef<string[]>(deletedProductIds);
+  deletedProductIdsRef.current = deletedProductIds;
+
+  // Forward ref to triggerServerPush to allow synchronous invocation from commitAndSyncState
+  const triggerServerPushRef = useRef<((customUrl?: string, silent?: boolean, changedKeysOverride?: string[], snapshotOverride?: Record<string, any>) => Promise<boolean>) | null>(null);
+
+  const getLiveStateSnapshot = (overrides?: Record<string, any>): Record<string, any> => {
+    return {
+      companySettings: overrides?.companySettings ?? companySettingsRef.current,
+      products: overrides?.products ?? productsRef.current,
+      deletedProductIds: overrides?.deletedProductIds ?? deletedProductIdsRef.current,
+      deletedEntityIds: overrides?.deletedEntityIds ?? deletedEntityIdsRef.current,
+      categories: overrides?.categories ?? categoriesRef.current,
+      parties: overrides?.parties ?? partiesRef.current,
+      wallets: overrides?.wallets ?? walletsRef.current,
+      saleInvoices: overrides?.saleInvoices ?? saleInvoicesRef.current,
+      deletedSaleInvoices: overrides?.deletedSaleInvoices ?? deletedSaleInvoicesRef.current,
+      saleReturns: overrides?.saleReturns ?? saleReturnsRef.current,
+      purchaseInvoices: overrides?.purchaseInvoices ?? purchaseInvoicesRef.current,
+      deletedPurchaseInvoices: overrides?.deletedPurchaseInvoices ?? deletedPurchaseInvoicesRef.current,
+      purchaseReturns: overrides?.purchaseReturns ?? purchaseReturnsRef.current,
+      purchaseOrders: overrides?.purchaseOrders ?? purchaseOrdersRef.current,
+      quotations: overrides?.quotations ?? quotationsRef.current,
+      salesOrders: overrides?.salesOrders ?? salesOrdersRef.current,
+      expiredReturnLogs: overrides?.expiredReturnLogs ?? expiredReturnLogsRef.current,
+      installmentSchemes: overrides?.installmentSchemes ?? installmentSchemesRef.current,
+      employees: overrides?.employees ?? employeesRef.current,
+      employeeAttendances: overrides?.employeeAttendances ?? employeeAttendancesRef.current,
+      advanceSalaries: overrides?.advanceSalaries ?? advanceSalariesRef.current,
+      payrollHistory: overrides?.payrollHistory ?? payrollHistoryRef.current,
+      expenseCategories: overrides?.expenseCategories ?? expenseCategoriesRef.current,
+      expenseVouchers: overrides?.expenseVouchers ?? expenseVouchersRef.current,
+      dayBookEntries: overrides?.dayBookEntries ?? dayBookEntriesRef.current,
+      cashAdjustments: overrides?.cashAdjustments ?? cashAdjustmentsRef.current,
+      activityLogs: overrides?.activityLogs ?? activityLogsRef.current,
+      users: overrides?.users ?? usersRef.current,
+      smsConfig: overrides?.smsConfig ?? smsConfigRef.current,
+      smsLogs: overrides?.smsLogs ?? smsLogsRef.current,
+      warrantyPolicies: overrides?.warrantyPolicies ?? warrantyPoliciesRef.current,
+      warrantyRecords: overrides?.warrantyRecords ?? warrantyRecordsRef.current,
+      warrantyClaims: overrides?.warrantyClaims ?? warrantyClaimsRef.current,
+      diseaseMaster: overrides?.diseaseMaster ?? diseaseMasterRef.current,
+      diseaseCategories: overrides?.diseaseCategories ?? diseaseCategoriesRef.current,
+      language: overrides?.language ?? languageRef.current,
+      theme: overrides?.theme ?? themeRef.current,
+      lastUpdatedEpoch: Date.now(),
+    };
+  };
+
+  const commitAndSyncState = (
+    overrides?: Record<string, any>,
+    changedKeys?: string[],
+    options: { skipServerPush?: boolean } = {}
+  ): Record<string, any> => {
+    if (overrides) {
+      if ('companySettings' in overrides) companySettingsRef.current = overrides.companySettings;
+      if ('products' in overrides) productsRef.current = overrides.products;
+      if ('deletedProductIds' in overrides) deletedProductIdsRef.current = overrides.deletedProductIds;
+      if ('deletedEntityIds' in overrides) deletedEntityIdsRef.current = overrides.deletedEntityIds;
+      if ('categories' in overrides) categoriesRef.current = overrides.categories;
+      if ('parties' in overrides) partiesRef.current = overrides.parties;
+      if ('wallets' in overrides) walletsRef.current = overrides.wallets;
+      if ('saleInvoices' in overrides) saleInvoicesRef.current = overrides.saleInvoices;
+      if ('deletedSaleInvoices' in overrides) deletedSaleInvoicesRef.current = overrides.deletedSaleInvoices;
+      if ('saleReturns' in overrides) saleReturnsRef.current = overrides.saleReturns;
+      if ('purchaseInvoices' in overrides) purchaseInvoicesRef.current = overrides.purchaseInvoices;
+      if ('deletedPurchaseInvoices' in overrides) deletedPurchaseInvoicesRef.current = overrides.deletedPurchaseInvoices;
+      if ('purchaseReturns' in overrides) purchaseReturnsRef.current = overrides.purchaseReturns;
+      if ('purchaseOrders' in overrides) purchaseOrdersRef.current = overrides.purchaseOrders;
+      if ('quotations' in overrides) quotationsRef.current = overrides.quotations;
+      if ('salesOrders' in overrides) salesOrdersRef.current = overrides.salesOrders;
+      if ('expiredReturnLogs' in overrides) expiredReturnLogsRef.current = overrides.expiredReturnLogs;
+      if ('installmentSchemes' in overrides) installmentSchemesRef.current = overrides.installmentSchemes;
+      if ('employees' in overrides) employeesRef.current = overrides.employees;
+      if ('employeeAttendances' in overrides) employeeAttendancesRef.current = overrides.employeeAttendances;
+      if ('advanceSalaries' in overrides) advanceSalariesRef.current = overrides.advanceSalaries;
+      if ('payrollHistory' in overrides) payrollHistoryRef.current = overrides.payrollHistory;
+      if ('expenseCategories' in overrides) expenseCategoriesRef.current = overrides.expenseCategories;
+      if ('expenseVouchers' in overrides) expenseVouchersRef.current = overrides.expenseVouchers;
+      if ('dayBookEntries' in overrides) dayBookEntriesRef.current = overrides.dayBookEntries;
+      if ('cashAdjustments' in overrides) cashAdjustmentsRef.current = overrides.cashAdjustments;
+      if ('activityLogs' in overrides) activityLogsRef.current = overrides.activityLogs;
+      if ('users' in overrides) usersRef.current = overrides.users;
+      if ('smsConfig' in overrides) smsConfigRef.current = overrides.smsConfig;
+      if ('smsLogs' in overrides) smsLogsRef.current = overrides.smsLogs;
+      if ('warrantyPolicies' in overrides) warrantyPoliciesRef.current = overrides.warrantyPolicies;
+      if ('warrantyRecords' in overrides) warrantyRecordsRef.current = overrides.warrantyRecords;
+      if ('warrantyClaims' in overrides) warrantyClaimsRef.current = overrides.warrantyClaims;
+      if ('diseaseMaster' in overrides) diseaseMasterRef.current = overrides.diseaseMaster;
+      if ('diseaseCategories' in overrides) diseaseCategoriesRef.current = overrides.diseaseCategories;
+    }
+
+    const liveSnapshot = getLiveStateSnapshot(overrides);
+    latestFullStateRef.current = liveSnapshot;
+
+    const now = Date.now();
+    isIncomingSyncRef.current = false;
+    lastPushTimeRef.current = now;
+    lastLocalMutationTimeRef.current = now;
+    hasLocalPersistedSnapshotRef.current = true;
+    hasUnsyncedChangesRef.current = true;
+    localHasRecordsRef.current = true;
+
+    try {
+      localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'true');
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(liveSnapshot));
+      if (liveSnapshot.products) {
+        localStorage.setItem('DOKANPRO_PRODUCTS_BACKUP', JSON.stringify(liveSnapshot.products));
+      }
+      if (liveSnapshot.companySettings) {
+        localStorage.setItem('companySettings', JSON.stringify(liveSnapshot.companySettings));
+      }
+    } catch (quotaErr) {
+      try {
+        const trimmed = {
+          ...liveSnapshot,
+          activityLogs: (liveSnapshot.activityLogs || []).slice(0, 40),
+          smsLogs: (liveSnapshot.smsLogs || []).slice(0, 40),
+          deletedSaleInvoices: (liveSnapshot.deletedSaleInvoices || []).slice(0, 40),
+          deletedPurchaseInvoices: (liveSnapshot.deletedPurchaseInvoices || []).slice(0, 40),
+        };
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(trimmed));
+      } catch {}
+    }
+
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('DOKANPRO_CROSS_TAB_CHANNEL');
+        bc.postMessage({ type: 'STATE_UPDATED', timestamp: now });
+        bc.close();
+      }
+    } catch {}
+
+    if (!options.skipServerPush && isLoggedInRef.current && companySettings.autoSyncEnabled !== false) {
+      triggerServerPushRef.current?.(undefined, true, changedKeys, liveSnapshot);
+    }
+
+    return liveSnapshot;
+  };
+
   // Unique per-tab client ID + real-time WebSocket & digest tracking refs
   const clientIdRef = useRef<string>(`cli-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`);
   const wsRef = useRef<WebSocket | null>(null);
@@ -3383,7 +3623,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Push full or delta ERP state to API endpoint
-  const triggerServerPush = async (customUrl?: string, silent = false, changedKeysOverride?: string[]): Promise<boolean> => {
+  const triggerServerPush = async (
+    customUrl?: string,
+    silent = false,
+    changedKeysOverride?: string[],
+    snapshotOverride?: Record<string, any>
+  ): Promise<boolean> => {
+    triggerServerPushRef.current = triggerServerPush;
     const targetUrl = getActiveApiEndpoint(customUrl);
     if (!targetUrl) return false;
 
@@ -3395,47 +3641,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastPushTimeRef.current = pushTimestamp;
 
     try {
-      const latest = latestFullStateRef.current || {};
-      const fullStateCore: Record<string, any> = {
-        companySettings: latest.companySettings ?? companySettings,
-        products: productsRef.current,
-        deletedProductIds: latest.deletedProductIds ?? deletedProductIds,
-        deletedEntityIds: deletedEntityIdsRef.current,
-        categories: latest.categories ?? categories,
-        parties: latest.parties ?? parties,
-        wallets: latest.wallets ?? wallets,
-        saleInvoices: latest.saleInvoices ?? saleInvoices,
-        deletedSaleInvoices: latest.deletedSaleInvoices ?? deletedSaleInvoices,
-        saleReturns: latest.saleReturns ?? saleReturns,
-        purchaseInvoices: latest.purchaseInvoices ?? purchaseInvoices,
-        deletedPurchaseInvoices: latest.deletedPurchaseInvoices ?? deletedPurchaseInvoices,
-        purchaseReturns: latest.purchaseReturns ?? purchaseReturns,
-        purchaseOrders: latest.purchaseOrders ?? purchaseOrders,
-        quotations: latest.quotations ?? quotations,
-        salesOrders: latest.salesOrders ?? salesOrders,
-        expiredReturnLogs: latest.expiredReturnLogs ?? expiredReturnLogs,
-        installmentSchemes: latest.installmentSchemes ?? installmentSchemes,
-        employees: latest.employees ?? employees,
-        employeeAttendances: latest.employeeAttendances ?? employeeAttendances,
-        advanceSalaries: latest.advanceSalaries ?? advanceSalaries,
-        payrollHistory: latest.payrollHistory ?? payrollHistory,
-        expenseCategories: latest.expenseCategories ?? expenseCategories,
-        expenseVouchers: latest.expenseVouchers ?? expenseVouchers,
-        dayBookEntries: latest.dayBookEntries ?? dayBookEntries,
-        cashAdjustments: latest.cashAdjustments ?? cashAdjustments,
-        activityLogs: latest.activityLogs ?? activityLogs,
-        users: latest.users ?? usersRef.current,
-        smsConfig: latest.smsConfig ?? smsConfig,
-        smsLogs: latest.smsLogs ?? smsLogs,
-        warrantyPolicies: latest.warrantyPolicies ?? warrantyPolicies,
-        warrantyRecords: latest.warrantyRecords ?? warrantyRecords,
-        warrantyClaims: latest.warrantyClaims ?? warrantyClaims,
-        diseaseMaster: latest.diseaseMaster ?? diseaseMaster,
-        diseaseCategories: latest.diseaseCategories ?? diseaseCategories,
-        language,
-        theme,
-      };
-
+      const fullStateCore: Record<string, any> = snapshotOverride || getLiveStateSnapshot();
       const { fullDigest, perKey } = computeCollectionDigests(fullStateCore);
       let changedKeys: string[] | undefined = changedKeysOverride;
       if (!changedKeys && Object.keys(collectionDigestsRef.current).length > 0) {
@@ -3558,39 +3764,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (Array.isArray(data.expenseVouchers) && data.expenseVouchers.length > 0) ||
       (Array.isArray(data.salesOrders) && data.salesOrders.length > 0) ||
       (Array.isArray(data.cashAdjustments) && data.cashAdjustments.length > 0) ||
+      (Array.isArray(data.installmentSchemes) && data.installmentSchemes.length > 0) ||
       (Array.isArray(data.dayBookEntries) && data.dayBookEntries.length > 0);
 
-    // Anti-Wipe Guard: ONLY restore server from local when THIS device is actively logged in with pending local edits
-    // Never let a logged-out device push stale browser cache onto cPanel/server!
-    if (
-      isLoggedInRef.current &&
-      hasUnsyncedChangesRef.current &&
-      !forceAuthoritative &&
-      !data.is_reset_wipe &&
-      !serverHasRecords &&
-      localHasRecordsRef.current &&
-      hasLocalPersistedSnapshotRef.current
-    ) {
+    const localHasAnyRecords =
+      localHasRecordsRef.current ||
+      hasLocalPersistedSnapshotRef.current ||
+      (productsRef.current && productsRef.current.length > 0) ||
+      (saleInvoicesRef.current && saleInvoicesRef.current.length > 0) ||
+      (purchaseInvoicesRef.current && purchaseInvoicesRef.current.length > 0) ||
+      (cashAdjustmentsRef.current && cashAdjustmentsRef.current.length > 0) ||
+      (dayBookEntriesRef.current && dayBookEntriesRef.current.length > 0) ||
+      (partiesRef.current && partiesRef.current.length > 0) ||
+      (expenseVouchersRef.current && expenseVouchersRef.current.length > 0) ||
+      (installmentSchemesRef.current && installmentSchemesRef.current.length > 0);
+
+    // Anti-Wipe Guard: NEVER wipe local business records when server returns 0 records unless explicit data reset wipe is commanded!
+    if (!data.is_reset_wipe && !serverHasRecords && localHasAnyRecords) {
       hasCompletedInitialServerSyncRef.current = true;
-      triggerServerPush(targetUrl, true);
+      if (isLoggedInRef.current) {
+        triggerServerPush(targetUrl, true);
+      }
       return usersRef.current;
     }
 
     const latest = latestFullStateRef.current || {};
-    const curSales: SaleInvoice[] = latest.saleInvoices ?? saleInvoices;
-    const curPurchases: PurchaseInvoice[] = latest.purchaseInvoices ?? purchaseInvoices;
+    const curSales: SaleInvoice[] = latest.saleInvoices ?? saleInvoicesRef.current;
+    const curPurchases: PurchaseInvoice[] = latest.purchaseInvoices ?? purchaseInvoicesRef.current;
     const curProducts: Product[] = productsRef.current;
-    const curParties: Party[] = latest.parties ?? parties;
-    const curExpenses: ExpenseVoucher[] = latest.expenseVouchers ?? expenseVouchers;
-    const curOrders: SalesOrder[] = latest.salesOrders ?? salesOrders;
-    const curDayBook: DayBookEntry[] = latest.dayBookEntries ?? dayBookEntries;
-    const curWallets: Wallet[] = latest.wallets ?? wallets;
-    const curDeletedSales: DeletedSaleInvoice[] = latest.deletedSaleInvoices ?? deletedSaleInvoices;
-    const curDeletedPurchases: DeletedPurchaseInvoice[] = latest.deletedPurchaseInvoices ?? deletedPurchaseInvoices;
-    const curDeletedProdIds: string[] = latest.deletedProductIds ?? deletedProductIds;
-    const curPurchaseReturns: PurchaseReturn[] = latest.purchaseReturns ?? purchaseReturns;
-    const curCashAdjustments: CashAdjustment[] = latest.cashAdjustments ?? cashAdjustments;
-    const curInstallments: InstallmentScheme[] = latest.installmentSchemes ?? installmentSchemes;
+    const curParties: Party[] = latest.parties ?? partiesRef.current;
+    const curExpenses: ExpenseVoucher[] = latest.expenseVouchers ?? expenseVouchersRef.current;
+    const curOrders: SalesOrder[] = latest.salesOrders ?? salesOrdersRef.current;
+    const curDayBook: DayBookEntry[] = latest.dayBookEntries ?? dayBookEntriesRef.current;
+    const curWallets: Wallet[] = latest.wallets ?? walletsRef.current;
+    const curDeletedSales: DeletedSaleInvoice[] = latest.deletedSaleInvoices ?? deletedSaleInvoicesRef.current;
+    const curDeletedPurchases: DeletedPurchaseInvoice[] = latest.deletedPurchaseInvoices ?? deletedPurchaseInvoicesRef.current;
+    const curDeletedProdIds: string[] = latest.deletedProductIds ?? deletedProductIdsRef.current;
+    const curPurchaseReturns: PurchaseReturn[] = latest.purchaseReturns ?? purchaseReturnsRef.current;
+    const curCashAdjustments: CashAdjustment[] = latest.cashAdjustments ?? cashAdjustmentsRef.current;
+    const curInstallments: InstallmentScheme[] = latest.installmentSchemes ?? installmentSchemesRef.current;
 
     let hasNewIncomingEntries = false;
     if (
@@ -3633,8 +3845,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const currentSyncSeq = incomingSyncSeqRef.current;
     isIncomingSyncRef.current = true;
 
-    // Server/cPanel is strictly authoritative on login, when logged out, or whenever no unsynced local edits exist
-    const shouldMergeLocal = !forceAuthoritative && isLoggedInRef.current && hasUnsyncedChangesRef.current;
+    const isRecentLocalMutation = Date.now() - lastLocalMutationTimeRef.current < 5000;
+    // Anti-loss merge: always merge local non-tombstoned entries unless an explicit admin data reset wipe is requested
+    const shouldMergeLocal = !data.is_reset_wipe && (
+      !forceAuthoritative ||
+      isRecentLocalMutation ||
+      hasUnsyncedChangesRef.current ||
+      localHasAnyRecords
+    );
 
     if (data.companySettings) {
       setCompanySettings(prev => {
@@ -4585,10 +4803,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       removeDeletedTombstones('products', clearKeys);
     }
-    setProducts(prev => [newProduct, ...prev]);
-    setTimeout(() => {
-      triggerServerPush(undefined, true);
-    }, 100);
+    const nextProducts = [newProduct, ...productsRef.current.filter(p => p.id !== newProduct.id)];
+    setProducts(nextProducts);
+    commitAndSyncState({ products: nextProducts }, ['products']);
     showToast(language === 'bn' ? 'নতুন পণ্য সফলভাবে যুক্ত করা হয়েছে।' : 'Product added successfully.');
     return newProduct;
   };
@@ -4606,7 +4823,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (updates.barcode && updates.barcode.trim()) {
-      const dupBarcode = products.find(
+      const dupBarcode = productsRef.current.find(
         p => p.id !== id && p.barcode && p.barcode.trim().toLowerCase() === updates.barcode.trim().toLowerCase()
       );
       if (dupBarcode) {
@@ -4621,7 +4838,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (updates.sku && updates.sku.trim()) {
-      const dupSku = products.find(
+      const dupSku = productsRef.current.find(
         p => p.id !== id && p.sku && p.sku.trim().toLowerCase() === updates.sku.trim().toLowerCase()
       );
       if (dupSku) {
@@ -4635,76 +4852,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    setProducts(prev =>
-      prev.map(p => {
-        if (p.id === id) {
-          const catId = updates.categoryId || p.categoryId;
-          const cat = categories.find(c => c.id === catId);
+    const nextProducts = productsRef.current.map(p => {
+      if (p.id === id) {
+        const catId = updates.categoryId || p.categoryId;
+        const cat = categoriesRef.current.find(c => c.id === catId);
 
-          let nextBatches = updates.batches || p.batches;
-          if (!updates.batches && updates.expDate !== undefined) {
-            const cleanExp = updates.expDate ? normalizeDateToISO(updates.expDate) || updates.expDate : '';
-            if (nextBatches && nextBatches.length > 0) {
-              nextBatches = nextBatches.map(b => ({
-                ...b,
-                expDate: cleanExp,
-                batchNumber: updates.batchNumber || b.batchNumber,
-              }));
-            } else if (cleanExp) {
-              const safeNextStock = clampNonNegative(updates.stock !== undefined ? updates.stock : p.stock, 4);
-              nextBatches = [{
-                id: `batch-${Date.now()}`,
-                batchNumber: updates.batchNumber || p.batchNumber || 'B-01',
-                expDate: cleanExp,
-                stock: safeNextStock,
-                initialStock: safeNextStock,
-                purchaseDate: new Date().toISOString().split('T')[0],
-                purchasePrice: updates.purchasePrice !== undefined ? updates.purchasePrice : p.purchasePrice,
-                salesPrice: updates.salesPrice !== undefined ? updates.salesPrice : p.salesPrice,
-              }];
-            }
-          }
-
-          return {
-            ...p,
-            ...updates,
-            stock: clampNonNegative(updates.stock !== undefined ? updates.stock : p.stock, 4),
-            batches: nextBatches?.map(b => ({
+        let nextBatches = updates.batches || p.batches;
+        if (!updates.batches && updates.expDate !== undefined) {
+          const cleanExp = updates.expDate ? normalizeDateToISO(updates.expDate) || updates.expDate : '';
+          if (nextBatches && nextBatches.length > 0) {
+            nextBatches = nextBatches.map(b => ({
               ...b,
-              stock: clampNonNegative(b.stock, 4),
-              initialStock: b.initialStock !== undefined ? clampNonNegative(b.initialStock, 4) : b.initialStock,
-            })),
-            categoryName: cat?.name || p.categoryName,
-          };
+              expDate: cleanExp,
+              batchNumber: updates.batchNumber || b.batchNumber,
+            }));
+          } else if (cleanExp) {
+            const safeNextStock = clampNonNegative(updates.stock !== undefined ? updates.stock : p.stock, 4);
+            nextBatches = [{
+              id: `batch-${Date.now()}`,
+              batchNumber: updates.batchNumber || p.batchNumber || 'B-01',
+              expDate: cleanExp,
+              stock: safeNextStock,
+              initialStock: safeNextStock,
+              purchaseDate: new Date().toISOString().split('T')[0],
+              purchasePrice: updates.purchasePrice !== undefined ? updates.purchasePrice : p.purchasePrice,
+              salesPrice: updates.salesPrice !== undefined ? updates.salesPrice : p.salesPrice,
+            }];
+          }
         }
-        return p;
-      })
-    );
-    setTimeout(() => {
-      triggerServerPush(undefined, true);
-    }, 100);
+
+        return {
+          ...p,
+          ...updates,
+          stock: clampNonNegative(updates.stock !== undefined ? updates.stock : p.stock, 4),
+          batches: nextBatches?.map(b => ({
+            ...b,
+            stock: clampNonNegative(b.stock, 4),
+            initialStock: b.initialStock !== undefined ? clampNonNegative(b.initialStock, 4) : b.initialStock,
+          })),
+          categoryName: cat?.name || p.categoryName,
+        };
+      }
+      return p;
+    });
+    setProducts(nextProducts);
+    commitAndSyncState({ products: nextProducts }, ['products']);
     showToast(language === 'bn' ? 'পণ্যের তথ্য আপডেট করা হয়েছে।' : 'Product updated successfully.');
   };
 
   const deleteProduct = (id: string, _force = true) => {
-    const prod = products.find(p => p.id === id);
+    const prod = productsRef.current.find(p => p.id === id);
     if (!prod) return;
 
     // Track by unique product ID in deletedProductIds & deletedEntityIds so deleted IDs do not resurrect,
     // while allowing newly added/re-imported products with the same SKU/name to persist safely.
-    setDeletedProductIds(prev => {
-      const updated = Array.from(new Set([...prev, id].filter(Boolean) as string[]));
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const updatedDeletedProdIds = Array.from(new Set([...deletedProductIdsRef.current, id].filter(Boolean) as string[]));
+    setDeletedProductIds(updatedDeletedProdIds);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(updatedDeletedProdIds));
+    } catch {}
     recordDeletedTombstones('products', [id]);
 
-    setProducts(prev => prev.filter(p => p.id !== id));
-    setTimeout(() => {
-      triggerServerPush(undefined, true);
-    }, 100);
+    const nextProducts = productsRef.current.filter(p => p.id !== id);
+    setProducts(nextProducts);
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        deletedProductIds: updatedDeletedProdIds,
+        deletedEntityIds: deletedEntityIdsRef.current,
+      },
+      ['products', 'deletedProductIds', 'deletedEntityIds']
+    );
     
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
@@ -5204,7 +5422,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: new Date().toISOString().split('T')[0],
     };
-    setParties(prev => [newParty, ...prev]);
+    const nextParties = [newParty, ...partiesRef.current.filter(p => p.id !== newParty.id)];
+    setParties(nextParties);
+    commitAndSyncState({ parties: nextParties }, ['parties']);
     showToast(
       partyData.type === 'CUSTOMER'
         ? language === 'bn' ? `নতুন কাস্টমার (#${serial}) সফলভাবে যোগ করা হয়েছে!` : `Customer (#${serial}) added successfully!`
@@ -5227,7 +5447,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (updates.serialNumber && updates.serialNumber.trim()) {
       const serial = updates.serialNumber.trim();
-      const duplicateParty = findDuplicatePartySerial(serial, parties, id);
+      const duplicateParty = findDuplicatePartySerial(serial, partiesRef.current, id);
       if (duplicateParty) {
         showToast(
           language === 'bn'
@@ -5238,33 +5458,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
     }
-    setParties(prev =>
-      prev.map(p =>
-        p.id === id
-          ? {
-              ...p,
-              ...updates,
-              openingBalance:
-                updates.openingBalance !== undefined
-                  ? clampNonNegative(updates.openingBalance, 2)
-                  : p.openingBalance,
-              currentBalance:
-                updates.currentBalance !== undefined
-                  ? clampNonNegative(updates.currentBalance, 2)
-                  : p.currentBalance,
-            }
-          : p
-      )
+    const nextParties = partiesRef.current.map(p =>
+      p.id === id
+        ? {
+            ...p,
+            ...updates,
+            openingBalance:
+              updates.openingBalance !== undefined
+                ? clampNonNegative(updates.openingBalance, 2)
+                : p.openingBalance,
+            currentBalance:
+              updates.currentBalance !== undefined
+                ? clampNonNegative(updates.currentBalance, 2)
+                : p.currentBalance,
+          }
+        : p
     );
+    setParties(nextParties);
+    commitAndSyncState({ parties: nextParties }, ['parties']);
     showToast(language === 'bn' ? 'তথ্য আপডেট হয়েছে।' : 'Party details updated.', 'success');
   };
 
   const deleteParty = (id: string) => {
-    const party = parties.find(p => p.id === id);
+    const party = partiesRef.current.find(p => p.id === id);
     if (!party) return;
 
     if (party.type === 'CUSTOMER') {
-      const hasSales = saleInvoices?.some(inv => inv.customerId === id || inv.customerPhone === party.phone || inv.customerName === party.name);
+      const hasSales = saleInvoicesRef.current?.some(inv => inv.customerId === id || inv.customerPhone === party.phone || inv.customerName === party.name);
       if (hasSales || party.currentBalance !== 0) {
         showToast(
           language === 'bn'
@@ -5275,8 +5495,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
     } else if (party.type === 'SUPPLIER') {
-      const hasPurchases = purchaseInvoices?.some(inv => inv.supplierId === id || inv.supplierName === party.name);
-      const hasOrders = purchaseOrders?.some(po => po.supplierId === id || po.supplierName === party.name);
+      const hasPurchases = purchaseInvoicesRef.current?.some(inv => inv.supplierId === id || inv.supplierName === party.name);
+      const hasOrders = purchaseOrdersRef.current?.some(po => po.supplierId === id || po.supplierName === party.name);
       if (hasPurchases || hasOrders || party.currentBalance !== 0) {
         showToast(
           language === 'bn'
@@ -5288,8 +5508,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    setParties(prev => prev.filter(p => p.id !== id));
+    const nextParties = partiesRef.current.filter(p => p.id !== id);
+    setParties(nextParties);
     recordDeletedTombstones('parties', [id]);
+    commitAndSyncState({ parties: nextParties, deletedEntityIds: deletedEntityIdsRef.current }, ['parties', 'deletedEntityIds']);
     
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
@@ -5802,103 +6024,98 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     // 1. Decrease product stocks & deduct from specific/FEFO batches (ONLY VALID NON-EXPIRED BATCHES!)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const soldItems = data.items.filter(i => i.productId === prod.id);
-        if (soldItems.length === 0) return prod;
+    // 1. Decrease product stocks & deduct from specific/FEFO batches (ONLY VALID NON-EXPIRED BATCHES!)
+    const nextProducts = productsRef.current.map(prod => {
+      const soldItems = data.items.filter(i => i.productId === prod.id);
+      if (soldItems.length === 0) return prod;
 
-        const updatedBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
-        let newStock = Number(prod.stock || 0);
+      const updatedBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
+      let newStock = Number(prod.stock || 0);
 
-        for (const itemSold of soldItems) {
-          const soldBaseQty = getBaseQuantity(itemSold, prod);
-          if (updatedBatches.length > 0) {
-            let remQtyToDeduct = soldBaseQty;
+      for (const itemSold of soldItems) {
+        const soldBaseQty = getBaseQuantity(itemSold, prod);
+        if (updatedBatches.length > 0) {
+          let remQtyToDeduct = soldBaseQty;
 
-            // If cashier explicitly selected a batch in the cart item
-            if (itemSold.batchId) {
-              const bIdx = updatedBatches.findIndex(b => b.id === itemSold.batchId);
-              if (bIdx >= 0) {
-                const deduct = Math.min(updatedBatches[bIdx].stock, remQtyToDeduct);
-                updatedBatches[bIdx].stock = Math.max(0, Number((updatedBatches[bIdx].stock - deduct).toFixed(4)));
-                remQtyToDeduct = Number((remQtyToDeduct - deduct).toFixed(4));
-              }
-            }
-
-            // Deduct remaining qty using FEFO ONLY among VALID (NON-EXPIRED) batches!
-            if (remQtyToDeduct > 1e-6) {
-              const validBatchIndices = updatedBatches
-                .map((b, idx) => ({ b, idx }))
-                .filter(x => x.b.stock > 0 && !isExpiredDate(x.b.expDate))
-                .sort((a, b) => {
-                  if (a.b.expDate && b.b.expDate) return a.b.expDate.localeCompare(b.b.expDate);
-                  if (a.b.expDate) return -1;
-                  if (b.b.expDate) return 1;
-                  return (a.b.purchaseDate || '').localeCompare(b.b.purchaseDate || '');
-                });
-
-              for (const batchItem of validBatchIndices) {
-                if (remQtyToDeduct <= 1e-6) break;
-                const available = updatedBatches[batchItem.idx].stock;
-                const take = Math.min(available, remQtyToDeduct);
-                updatedBatches[batchItem.idx].stock = Math.max(0, Number((available - take).toFixed(4)));
-                remQtyToDeduct = Number((remQtyToDeduct - take).toFixed(4));
-              }
+          // If cashier explicitly selected a batch in the cart item
+          if (itemSold.batchId) {
+            const bIdx = updatedBatches.findIndex(b => b.id === itemSold.batchId);
+            if (bIdx >= 0) {
+              const deduct = Math.min(updatedBatches[bIdx].stock, remQtyToDeduct);
+              updatedBatches[bIdx].stock = Math.max(0, Number((updatedBatches[bIdx].stock - deduct).toFixed(4)));
+              remQtyToDeduct = Number((remQtyToDeduct - deduct).toFixed(4));
             }
           }
 
-          newStock = Math.max(0, Number((newStock - soldBaseQty).toFixed(4)));
+          // Deduct remaining qty using FEFO ONLY among VALID (NON-EXPIRED) batches!
+          if (remQtyToDeduct > 1e-6) {
+            const validBatchIndices = updatedBatches
+              .map((b, idx) => ({ b, idx }))
+              .filter(x => x.b.stock > 0 && !isExpiredDate(x.b.expDate))
+              .sort((a, b) => {
+                if (a.b.expDate && b.b.expDate) return a.b.expDate.localeCompare(b.b.expDate);
+                if (a.b.expDate) return -1;
+                if (b.b.expDate) return 1;
+                return (a.b.purchaseDate || '').localeCompare(b.b.purchaseDate || '');
+              });
+
+            for (const batchItem of validBatchIndices) {
+              if (remQtyToDeduct <= 1e-6) break;
+              const available = updatedBatches[batchItem.idx].stock;
+              const take = Math.min(available, remQtyToDeduct);
+              updatedBatches[batchItem.idx].stock = Math.max(0, Number((available - take).toFixed(4)));
+              remQtyToDeduct = Number((remQtyToDeduct - take).toFixed(4));
+            }
+          }
         }
 
-        const activeValidBatches = updatedBatches.filter(b => Number(b.stock) > 0 && !isExpiredDate(b.expDate));
-        activeValidBatches.sort((a, b) => (a.expDate || '').localeCompare(b.expDate || ''));
-        const earliestActiveExp = activeValidBatches[0]?.expDate || (prod.batches && prod.batches.length > 0 ? '' : prod.expDate) || '';
+        newStock = Math.max(0, Number((newStock - soldBaseQty).toFixed(4)));
+      }
 
-        return {
-          ...prod,
-          stock: newStock,
-          batches: updatedBatches.length > 0 ? updatedBatches : undefined,
-          expDate: earliestActiveExp,
-        };
-      })
-    );
+      const activeValidBatches = updatedBatches.filter(b => Number(b.stock) > 0 && !isExpiredDate(b.expDate));
+      activeValidBatches.sort((a, b) => (a.expDate || '').localeCompare(b.expDate || ''));
+      const earliestActiveExp = activeValidBatches[0]?.expDate || (prod.batches && prod.batches.length > 0 ? '' : prod.expDate) || '';
+
+      return {
+        ...prod,
+        stock: newStock,
+        batches: updatedBatches.length > 0 ? updatedBatches : undefined,
+        expDate: earliestActiveExp,
+      };
+    });
+    setProducts(nextProducts);
 
     // 2. Update Customer Due balance if there is due
+    let nextParties = partiesRef.current;
     if (data.customerId && data.customerId !== 'walk-in' && effectiveDueAmount > 0 && effectivePaymentMethod !== 'INSTALLMENT' && !data.isInstallmentSale) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === data.customerId) {
-            return {
-              ...p,
-              currentBalance: Number((p.currentBalance + effectiveDueAmount).toFixed(2)),
-            };
-          }
-          return p;
-        })
-      );
+      nextParties = nextParties.map(p => {
+        if (p.id === data.customerId) {
+          return {
+            ...p,
+            currentBalance: Number((p.currentBalance + effectiveDueAmount).toFixed(2)),
+          };
+        }
+        return p;
+      });
+      setParties(nextParties);
     }
 
     // 3. Increase wallet balance (Cash In Hand) ONLY if actual cash/bank/MFS received (NEVER for DUE/Credit sale)
+    let nextWallets = walletsRef.current;
     if (effectivePaidAmount > 0 && !isPureCreditSale && selectedWallet) {
-      setWallets(prevWallets =>
-        prevWallets.map(w => {
-          if (w.id === selectedWallet.id) {
-            return {
-              ...w,
-              balance: Number((w.balance + effectivePaidAmount).toFixed(2)),
-            };
-          }
-          return w;
-        })
-      );
+      nextWallets = nextWallets.map(w => {
+        if (w.id === selectedWallet.id) {
+          return {
+            ...w,
+            balance: Number((w.balance + effectivePaidAmount).toFixed(2)),
+          };
+        }
+        return w;
+      });
+      setWallets(nextWallets);
     }
 
     // 4. Always log every sale in Day Book (Transaction Ledger)
-    // - If effectivePaidAmount > 0, amount is effectivePaidAmount (wallet received funds)
-    // - If credit sale (effectivePaidAmount = 0), amount is 0 so Cash In Hand / Money In does NOT increase!
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
-
     const dayBookEntry: DayBookEntry = {
       id: `db-${Date.now()}`,
       voucherNo: invNum,
@@ -5921,14 +6138,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${invDate} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dayBookEntry, ...prev]);
+    const nextDayBook = [dayBookEntry, ...dayBookEntriesRef.current];
+    setDayBookEntries(nextDayBook);
 
-    setSaleInvoices(prev => [newInvoice, ...prev.filter(i => i.id !== newInvoice.id)]);
+    const nextSaleInvoices = [newInvoice, ...saleInvoicesRef.current.filter(i => i.id !== newInvoice.id)];
+    setSaleInvoices(nextSaleInvoices);
 
     // 5. Auto Register Warranty Records for items with warranty configuration
     const newWarrantyRecords: WarrantyRecord[] = [];
     data.items.forEach(item => {
-      const prod = products.find(p => p.id === item.productId);
+      const prod = productsRef.current.find(p => p.id === item.productId);
       if (prod && (prod.hasWarranty || item.warrantyInfo)) {
         const dur = prod.warrantyDuration || 1;
         const unit = prod.warrantyUnit || 'YEARS';
@@ -5971,9 +6190,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
 
+    const nextWarrantyRecords = newWarrantyRecords.length > 0 ? [...newWarrantyRecords, ...warrantyRecordsRef.current] : warrantyRecordsRef.current;
     if (newWarrantyRecords.length > 0) {
-      setWarrantyRecords(prev => [...newWarrantyRecords, ...prev]);
+      setWarrantyRecords(nextWarrantyRecords);
     }
+
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        parties: nextParties,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        saleInvoices: nextSaleInvoices,
+        warrantyRecords: nextWarrantyRecords,
+      },
+      ['products', 'parties', 'wallets', 'dayBookEntries', 'saleInvoices', 'warrantyRecords']
+    );
 
     // Auto SMS on Sale
     if (smsConfig.enabled && smsConfig.autoSendOnSale && data.customerPhone && data.customerId !== 'walk-in') {
@@ -8290,143 +8522,138 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     // 1. Increase product stock (normalized to base unit e.g. 1 CTN -> 12 Pcs), register batch & normalized base cost
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const boughtItems = data.items.filter(i => i.productId === prod.id);
-        if (boughtItems.length === 0) return prod;
+    // 1. Increase product stock (normalized to base unit e.g. 1 CTN -> 12 Pcs), register batch & normalized base cost
+    const nextProducts = productsRef.current.map(prod => {
+      const boughtItems = data.items.filter(i => i.productId === prod.id);
+      if (boughtItems.length === 0) return prod;
 
-        const existingBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
+      const existingBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
 
-        // If product had initial stock without explicit batches, seed a base batch
-        if (existingBatches.length === 0 && prod.stock > 0) {
-          existingBatches.push({
-            id: `batch-init-${prod.id}`,
-            batchNumber: prod.batchNumber || 'INIT-BATCH',
-            expDate: prod.expDate || '',
-            purchaseDate: prod.createdAt || purDate,
-            purchaseInvoiceNo: 'INIT-STOCK',
-            purchasePrice: prod.purchasePrice || 0,
-            salesPrice: prod.salesPrice || 0,
-            stock: prod.stock,
-            initialStock: prod.stock,
-            createdAt: prod.createdAt || `${purDate} ${nowTime}`,
-          });
+      // If product had initial stock without explicit batches, seed a base batch
+      if (existingBatches.length === 0 && prod.stock > 0) {
+        existingBatches.push({
+          id: `batch-init-${prod.id}`,
+          batchNumber: prod.batchNumber || 'INIT-BATCH',
+          expDate: prod.expDate || '',
+          purchaseDate: prod.createdAt || purDate,
+          purchaseInvoiceNo: 'INIT-STOCK',
+          purchasePrice: prod.purchasePrice || 0,
+          salesPrice: prod.salesPrice || 0,
+          stock: prod.stock,
+          initialStock: prod.stock,
+          createdAt: prod.createdAt || `${purDate} ${nowTime}`,
+        });
+      }
+
+      let newTotalStock = Number(prod.stock || 0);
+      let latestBasePurchasePrice = prod.purchasePrice;
+      let latestBatchNumber = prod.batchNumber || '';
+      let latestBatchExp = prod.expDate || '';
+
+      for (const itemBought of boughtItems) {
+        const factor = getEffectiveConversionFactor(itemBought, prod);
+        const addedBaseQty = getBaseQuantity(itemBought, prod);
+        const basePurchasePrice =
+          Number(itemBought.purchasePrice || 0) > 0
+            ? computeNormalizedItemCost(Number(itemBought.purchasePrice), factor)
+            : prod.purchasePrice;
+        const baseSalesPrice = itemBought.salesPrice
+          ? computeNormalizedItemCost(Number(itemBought.salesPrice), factor)
+          : prod.salesPrice;
+
+        const bNum =
+          itemBought.batchNumber ||
+          (itemBought.expDate
+            ? `B-${itemBought.expDate.replace(/-/g, '')}`
+            : prod.batchNumber || `B-${purDate.replace(/-/g, '')}`);
+        const bExp = itemBought.expDate || prod.expDate || '';
+
+        const existingBatchIdx = existingBatches.findIndex(
+          b => b.batchNumber.trim().toLowerCase() === bNum.trim().toLowerCase() && (b.expDate || '') === bExp
+        );
+
+        if (existingBatchIdx >= 0) {
+          existingBatches[existingBatchIdx] = {
+            ...existingBatches[existingBatchIdx],
+            stock: Number((existingBatches[existingBatchIdx].stock + addedBaseQty).toFixed(4)),
+            purchasePrice: basePurchasePrice || existingBatches[existingBatchIdx].purchasePrice,
+            purchaseDate: purDate,
+            purchaseInvoiceNo: billNum,
+            supplierName: data.supplierName,
+            supplierId: data.supplierId,
+          };
+        } else {
+          const newBatch: ProductBatch = {
+            id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+            batchNumber: bNum,
+            expDate: bExp,
+            mfgDate: itemBought.mfgDate || '',
+            purchaseDate: purDate,
+            purchaseInvoiceNo: billNum,
+            purchasePrice: basePurchasePrice || prod.purchasePrice,
+            salesPrice: baseSalesPrice,
+            stock: addedBaseQty,
+            initialStock: addedBaseQty,
+            supplierId: data.supplierId,
+            supplierName: data.supplierName,
+            createdAt: `${purDate} ${nowTime}`,
+          };
+          existingBatches.push(newBatch);
         }
 
-        let newTotalStock = Number(prod.stock || 0);
-        let latestBasePurchasePrice = prod.purchasePrice;
-        let latestBatchNumber = prod.batchNumber || '';
-        let latestBatchExp = prod.expDate || '';
+        newTotalStock = Number((newTotalStock + addedBaseQty).toFixed(4));
+        latestBasePurchasePrice = basePurchasePrice || latestBasePurchasePrice;
+        latestBatchNumber = bNum;
+        if (bExp) latestBatchExp = bExp;
+      }
 
-        for (const itemBought of boughtItems) {
-          const factor = getEffectiveConversionFactor(itemBought, prod);
-          const addedBaseQty = getBaseQuantity(itemBought, prod);
-          const basePurchasePrice =
-            Number(itemBought.purchasePrice || 0) > 0
-              ? computeNormalizedItemCost(Number(itemBought.purchasePrice), factor)
-              : prod.purchasePrice;
-          const baseSalesPrice = itemBought.salesPrice
-            ? computeNormalizedItemCost(Number(itemBought.salesPrice), factor)
-            : prod.salesPrice;
+      // Find earliest active expiry date for the product (FEFO)
+      const activeBatchesWithExp = existingBatches.filter(b => Number(b.stock) > 0 && b.expDate);
+      activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+      const earliestActiveExp = activeBatchesWithExp[0]?.expDate || latestBatchExp || prod.expDate || '';
 
-          const bNum =
-            itemBought.batchNumber ||
-            (itemBought.expDate
-              ? `B-${itemBought.expDate.replace(/-/g, '')}`
-              : prod.batchNumber || `B-${purDate.replace(/-/g, '')}`);
-          const bExp = itemBought.expDate || prod.expDate || '';
-
-          const existingBatchIdx = existingBatches.findIndex(
-            b => b.batchNumber.trim().toLowerCase() === bNum.trim().toLowerCase() && (b.expDate || '') === bExp
-          );
-
-          if (existingBatchIdx >= 0) {
-            existingBatches[existingBatchIdx] = {
-              ...existingBatches[existingBatchIdx],
-              stock: Number((existingBatches[existingBatchIdx].stock + addedBaseQty).toFixed(4)),
-              purchasePrice: basePurchasePrice || existingBatches[existingBatchIdx].purchasePrice,
-              purchaseDate: purDate,
-              purchaseInvoiceNo: billNum,
-              supplierName: data.supplierName,
-              supplierId: data.supplierId,
-            };
-          } else {
-            const newBatch: ProductBatch = {
-              id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-              batchNumber: bNum,
-              expDate: bExp,
-              mfgDate: itemBought.mfgDate || '',
-              purchaseDate: purDate,
-              purchaseInvoiceNo: billNum,
-              purchasePrice: basePurchasePrice || prod.purchasePrice,
-              salesPrice: baseSalesPrice,
-              stock: addedBaseQty,
-              initialStock: addedBaseQty,
-              supplierId: data.supplierId,
-              supplierName: data.supplierName,
-              createdAt: `${purDate} ${nowTime}`,
-            };
-            existingBatches.push(newBatch);
-          }
-
-          newTotalStock = Number((newTotalStock + addedBaseQty).toFixed(4));
-          latestBasePurchasePrice = basePurchasePrice || latestBasePurchasePrice;
-          latestBatchNumber = bNum;
-          if (bExp) latestBatchExp = bExp;
-        }
-
-        // Find earliest active expiry date for the product (FEFO)
-        const activeBatchesWithExp = existingBatches.filter(b => Number(b.stock) > 0 && b.expDate);
-        activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || latestBatchExp || prod.expDate || '';
-
-        return {
-          ...prod,
-          stock: newTotalStock,
-          purchasePrice: latestBasePurchasePrice || prod.purchasePrice,
-          expDate: earliestActiveExp,
-          batchNumber: latestBatchNumber || prod.batchNumber,
-          batches: existingBatches,
-        };
-      })
-    );
+      return {
+        ...prod,
+        stock: newTotalStock,
+        purchasePrice: latestBasePurchasePrice || prod.purchasePrice,
+        expDate: earliestActiveExp,
+        batchNumber: latestBatchNumber || prod.batchNumber,
+        batches: existingBatches,
+      };
+    });
+    setProducts(nextProducts);
 
     // 2. Increase supplier due if there is unpaid amount
+    let nextParties = partiesRef.current;
     if (effectiveDueAmount > 0 && data.supplierId) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === data.supplierId) {
-            return {
-              ...p,
-              currentBalance: Number((p.currentBalance + effectiveDueAmount).toFixed(2)),
-            };
-          }
-          return p;
-        })
-      );
+      nextParties = nextParties.map(p => {
+        if (p.id === data.supplierId) {
+          return {
+            ...p,
+            currentBalance: Number((p.currentBalance + effectiveDueAmount).toFixed(2)),
+          };
+        }
+        return p;
+      });
+      setParties(nextParties);
     }
 
     // 3. Deduct paid amount from wallet (Cash In Hand) ONLY if paid > 0 (NEVER for Credit / DUE purchase)
+    let nextWallets = walletsRef.current;
     if (effectivePaidAmount > 0 && !isPureCreditPurchase && selectedWallet) {
-      setWallets(prevWallets =>
-        prevWallets.map(w => {
-          if (w.id === selectedWallet.id) {
-            return {
-              ...w,
-              balance: Math.max(0, Number((w.balance - effectivePaidAmount).toFixed(2))),
-            };
-          }
-          return w;
-        })
-      );
+      nextWallets = nextWallets.map(w => {
+        if (w.id === selectedWallet.id) {
+          return {
+            ...w,
+            balance: Math.max(0, Number((w.balance - effectivePaidAmount).toFixed(2))),
+          };
+        }
+        return w;
+      });
+      setWallets(nextWallets);
     }
 
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
-
     // 4. Always log every purchase in Day Book (Transaction Ledger)
-    // - If effectivePaidAmount > 0, amount is effectivePaidAmount (wallet deducted funds)
-    // - If credit purchase (effectivePaidAmount = 0), amount is 0 so Cash In Hand / Money Out does NOT change!
     const dayBookEntry: DayBookEntry = {
       id: `db-${Date.now()}`,
       voucherNo: billNum,
@@ -8449,9 +8676,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${purDate} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dayBookEntry, ...prev]);
+    const nextDayBook = [dayBookEntry, ...dayBookEntriesRef.current];
+    setDayBookEntries(nextDayBook);
 
-    setPurchaseInvoices(prev => [newPurchase, ...prev.filter(p => p.id !== newPurchase.id)]);
+    const nextPurchases = [newPurchase, ...purchaseInvoicesRef.current.filter(p => p.id !== newPurchase.id)];
+    setPurchaseInvoices(nextPurchases);
+
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        parties: nextParties,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        purchaseInvoices: nextPurchases,
+      },
+      ['products', 'parties', 'wallets', 'dayBookEntries', 'purchaseInvoices']
+    );
+
     showToast(
       language === 'bn'
         ? `ক্রয় ভাউচার ${billNum} সফলভাবে সংরক্ষিত হয়েছে।`
@@ -10559,22 +10800,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Mark local state mutated synchronously BEFORE updating state so background pulls or 200ms sync guards never wipe Cash Add (+)
     markLocalStateMutated();
 
-    // Update target wallet balance (updates Cash In Hand immediately; never below 0)
-    setWallets(prev => {
-      if (adjData.type === 'CASH_ADD') {
-        return creditAmountToWallets(prev, numAmount, targetWallet.id, targetWallet.name);
+    // Compute updated wallets synchronously
+    let nextWallets = walletsRef.current;
+    if (adjData.type === 'CASH_ADD') {
+      nextWallets = creditAmountToWallets(nextWallets, numAmount, targetWallet.id, targetWallet.name);
+    } else {
+      const idx = resolveWalletIndex(nextWallets, targetWallet.id, targetWallet.name);
+      if (idx >= 0) {
+        nextWallets = nextWallets.map((w, i) =>
+          i === idx
+            ? {
+                ...w,
+                balance: Math.max(0, Number((Number(w.balance || 0) - numAmount).toFixed(2))),
+              }
+            : w
+        );
       }
-      const idx = resolveWalletIndex(prev, targetWallet.id, targetWallet.name);
-      if (idx < 0) return prev;
-      return prev.map((w, i) =>
-        i === idx
-          ? {
-              ...w,
-              balance: Math.max(0, Number((Number(w.balance || 0) - numAmount).toFixed(2))),
-            }
-          : w
-      );
-    });
+    }
+    setWallets(nextWallets);
 
     // Day Book entry
     const dbEntry: DayBookEntry = {
@@ -10593,24 +10836,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${today} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dbEntry, ...prev]);
+    const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    setDayBookEntries(nextDayBook);
 
-    setCashAdjustments(prev => [newAdj, ...prev]);
+    const nextCashAdjustments = [newAdj, ...cashAdjustmentsRef.current];
+    setCashAdjustments(nextCashAdjustments);
+
+    commitAndSyncState(
+      {
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        cashAdjustments: nextCashAdjustments,
+      },
+      ['wallets', 'dayBookEntries', 'cashAdjustments']
+    );
+
     showToast(
       language === 'bn'
         ? `ক্যাশ সমন্বয় ${voucherNo} সম্পন্ন হয়েছে।`
         : `Cash adjustment ${voucherNo} recorded.`
     );
-
-    // Immediately trigger server push so multi-device sync and local save persist instantly
-    setTimeout(() => {
-      triggerServerPush(undefined, true);
-    }, 10);
   };
 
   const adjustCash = (data: { walletId: string; type: 'ADD' | 'WITHDRAW'; amount: number; reason: string }) => {
-    const targetIdx = resolveWalletIndex(wallets, data.walletId);
-    const targetWallet = targetIdx >= 0 ? wallets[targetIdx] : undefined;
+    const targetIdx = resolveWalletIndex(walletsRef.current, data.walletId);
+    const targetWallet = targetIdx >= 0 ? walletsRef.current[targetIdx] : undefined;
     addCashAdjustment({
       walletId: targetWallet?.id || data.walletId,
       walletName: targetWallet?.name || 'Cash',
@@ -10623,12 +10873,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteCashAdjustment = (id: string) => {
-    const adj = cashAdjustments.find(a => a.id === id);
+    const adj = cashAdjustmentsRef.current.find(a => a.id === id);
     if (!adj) return;
 
     const adjAmount = Number(adj.amount || 0);
-    const targetIdx = resolveWalletIndex(wallets, adj.walletId, adj.walletName);
-    const targetWallet = targetIdx >= 0 ? wallets[targetIdx] : undefined;
+    const targetIdx = resolveWalletIndex(walletsRef.current, adj.walletId, adj.walletName);
+    const targetWallet = targetIdx >= 0 ? walletsRef.current[targetIdx] : undefined;
     if (adj.type === 'CASH_ADD' && targetWallet && Number(targetWallet.balance || 0) < adjAmount) {
       showToast(
         language === 'bn'
@@ -10641,12 +10891,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     markLocalStateMutated();
 
-    // Revert wallet balance (never below 0)
-    setWallets(prev => {
-      if (adj.type === 'CASH_ADD') {
-        const idx = resolveWalletIndex(prev, adj.walletId, adj.walletName);
-        if (idx < 0) return prev;
-        return prev.map((w, i) =>
+    // Revert wallet balance synchronously (never below 0)
+    let nextWallets = walletsRef.current;
+    if (adj.type === 'CASH_ADD') {
+      const idx = resolveWalletIndex(nextWallets, adj.walletId, adj.walletName);
+      if (idx >= 0) {
+        nextWallets = nextWallets.map((w, i) =>
           i === idx
             ? {
                 ...w,
@@ -10655,21 +10905,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : w
         );
       }
-      return creditAmountToWallets(prev, adjAmount, adj.walletId, adj.walletName);
-    });
+    } else {
+      nextWallets = creditAmountToWallets(nextWallets, adjAmount, adj.walletId, adj.walletName);
+    }
+    setWallets(nextWallets);
 
     // Remove from cashAdjustments
-    setCashAdjustments(prev => prev.filter(a => a.id !== id));
+    const nextCashAdjustments = cashAdjustmentsRef.current.filter(a => a.id !== id);
+    setCashAdjustments(nextCashAdjustments);
     recordDeletedTombstones('cashAdjustments', [id]);
 
     // Remove from DayBook
-    const removedDayBookIds = dayBookEntries
+    const removedDayBookIds = dayBookEntriesRef.current
       .filter(e => e.voucherNo === adj.voucherNo || e.referenceNo === adj.voucherNo)
       .map(e => e.id);
-    setDayBookEntries(prev => prev.filter(e => e.voucherNo !== adj.voucherNo && e.referenceNo !== adj.voucherNo));
+    const nextDayBook = dayBookEntriesRef.current.filter(e => e.voucherNo !== adj.voucherNo && e.referenceNo !== adj.voucherNo);
+    setDayBookEntries(nextDayBook);
     if (removedDayBookIds.length > 0) {
       recordDeletedTombstones('dayBookEntries', removedDayBookIds);
     }
+
+    commitAndSyncState(
+      {
+        wallets: nextWallets,
+        cashAdjustments: nextCashAdjustments,
+        dayBookEntries: nextDayBook,
+        deletedEntityIds: deletedEntityIdsRef.current,
+      },
+      ['wallets', 'cashAdjustments', 'dayBookEntries', 'deletedEntityIds']
+    );
 
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {

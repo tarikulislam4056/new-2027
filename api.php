@@ -119,11 +119,22 @@ function now_epoch_ms() {
 function count_business_records($state) {
     if (!is_array($state)) return 0;
     $data = (isset($state['data']) && is_array($state['data']) && !isset($state['products'])) ? $state['data'] : $state;
-    $keys = ['products', 'saleInvoices', 'purchaseInvoices', 'parties', 'expenseVouchers', 'salesOrders', 'dayBookEntries'];
+    $keys = [
+        'products', 'saleInvoices', 'purchaseInvoices', 'parties', 'expenseVouchers',
+        'salesOrders', 'dayBookEntries', 'cashAdjustments', 'installmentSchemes',
+        'employees', 'advanceSalaries', 'payrollHistory', 'categories', 'quotations'
+    ];
     $count = 0;
     foreach ($keys as $k) {
         if (isset($data[$k]) && is_array($data[$k])) {
             $count += count($data[$k]);
+        }
+    }
+    if (isset($data['wallets']) && is_array($data['wallets'])) {
+        foreach ($data['wallets'] as $w) {
+            if (is_array($w) && !empty($w['balance']) && (float)$w['balance'] > 0) {
+                $count++;
+            }
         }
     }
     return $count;
@@ -197,14 +208,14 @@ function load_best_snapshot($pdo, $storageDir, $externalStorageDir, $rootDir) {
     }
 
     // Rank candidates:
-    // 1) Real records > empty template (prevents empty GitHub template from overriding live business data)
+    // 1) Real records > empty template (prevents empty candidate from wiping live business data)
     // 2) Higher lastUpdatedEpoch wins
-    // 3) Protected sources preferred over legacy root on tie
+    // 3) More records wins on tie
     usort($candidates, function ($a, $b) {
-        $aHas = ($a['records'] > 0 || $a['epoch'] > 0) ? 1 : 0;
-        $bHas = ($b['records'] > 0 || $b['epoch'] > 0) ? 1 : 0;
-        if ($aHas !== $bHas) {
-            return $bHas - $aHas;
+        $aHasRecords = ($a['records'] > 0) ? 1 : 0;
+        $bHasRecords = ($b['records'] > 0) ? 1 : 0;
+        if ($aHasRecords !== $bHasRecords) {
+            return $bHasRecords - $aHasRecords;
         }
         if ($a['epoch'] !== $b['epoch']) {
             return ($b['epoch'] > $a['epoch']) ? 1 : -1;
@@ -905,6 +916,82 @@ switch ($action) {
                         (float)($ev['amount'] ?? 0) . ", " .
                         p_esc($ev['paymentMethod'] ?? 'CASH') . ", " .
                         p_esc($ev['note'] ?? ($ev['description'] ?? '')) . ");\n";
+                }
+                $sqlContent .= "\n";
+            }
+
+            // Day Book Entries
+            if (isset($input['dayBookEntries']) && is_array($input['dayBookEntries'])) {
+                $sqlContent .= "-- --------------------------------------------------------\n-- Table: day_book_entries\n-- --------------------------------------------------------\n";
+                $sqlContent .= "DROP TABLE IF EXISTS `day_book_entries`;\n";
+                $sqlContent .= "CREATE TABLE `day_book_entries` (\n";
+                $sqlContent .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+                $sqlContent .= "  `voucherNo` varchar(100) NOT NULL,\n";
+                $sqlContent .= "  `date` varchar(50) NOT NULL,\n";
+                $sqlContent .= "  `type` varchar(50) NOT NULL,\n";
+                $sqlContent .= "  `flow` varchar(10) NOT NULL,\n";
+                $sqlContent .= "  `partyName` varchar(150) DEFAULT NULL,\n";
+                $sqlContent .= "  `partyType` varchar(50) DEFAULT NULL,\n";
+                $sqlContent .= "  `amount` decimal(14,2) NOT NULL DEFAULT 0.00,\n";
+                $sqlContent .= "  `walletId` varchar(50) DEFAULT NULL,\n";
+                $sqlContent .= "  `walletName` varchar(100) DEFAULT NULL,\n";
+                $sqlContent .= "  `referenceNo` varchar(100) DEFAULT NULL,\n";
+                $sqlContent .= "  `remarks` text DEFAULT NULL,\n";
+                $sqlContent .= "  `createdBy` varchar(100) DEFAULT NULL,\n";
+                $sqlContent .= "  `createdAt` varchar(100) DEFAULT NULL\n";
+                $sqlContent .= ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n";
+
+                foreach ($input['dayBookEntries'] as $dbe) {
+                    $sqlContent .= "INSERT INTO `day_book_entries` (`id`, `voucherNo`, `date`, `type`, `flow`, `partyName`, `partyType`, `amount`, `walletId`, `walletName`, `referenceNo`, `remarks`, `createdBy`, `createdAt`) VALUES (" .
+                        p_esc($dbe['id'] ?? '') . ", " .
+                        p_esc($dbe['voucherNo'] ?? '') . ", " .
+                        p_esc($dbe['date'] ?? '') . ", " .
+                        p_esc($dbe['type'] ?? '') . ", " .
+                        p_esc($dbe['flow'] ?? '') . ", " .
+                        p_esc($dbe['partyName'] ?? '') . ", " .
+                        p_esc($dbe['partyType'] ?? '') . ", " .
+                        (float)($dbe['amount'] ?? 0) . ", " .
+                        p_esc($dbe['walletId'] ?? '') . ", " .
+                        p_esc($dbe['walletName'] ?? '') . ", " .
+                        p_esc($dbe['referenceNo'] ?? '') . ", " .
+                        p_esc($dbe['remarks'] ?? '') . ", " .
+                        p_esc($dbe['createdBy'] ?? '') . ", " .
+                        p_esc($dbe['createdAt'] ?? '') . ");\n";
+                }
+                $sqlContent .= "\n";
+            }
+
+            // Cash Adjustments
+            if (isset($input['cashAdjustments']) && is_array($input['cashAdjustments'])) {
+                $sqlContent .= "-- --------------------------------------------------------\n-- Table: cash_adjustments\n-- --------------------------------------------------------\n";
+                $sqlContent .= "DROP TABLE IF EXISTS `cash_adjustments`;\n";
+                $sqlContent .= "CREATE TABLE `cash_adjustments` (\n";
+                $sqlContent .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+                $sqlContent .= "  `voucherNo` varchar(100) NOT NULL,\n";
+                $sqlContent .= "  `type` varchar(50) NOT NULL,\n";
+                $sqlContent .= "  `walletId` varchar(50) DEFAULT NULL,\n";
+                $sqlContent .= "  `walletName` varchar(100) DEFAULT NULL,\n";
+                $sqlContent .= "  `amount` decimal(14,2) NOT NULL DEFAULT 0.00,\n";
+                $sqlContent .= "  `reason` text DEFAULT NULL,\n";
+                $sqlContent .= "  `authorizedBy` varchar(100) DEFAULT NULL,\n";
+                $sqlContent .= "  `date` varchar(50) NOT NULL,\n";
+                $sqlContent .= "  `createdBy` varchar(100) DEFAULT NULL,\n";
+                $sqlContent .= "  `createdAt` varchar(100) DEFAULT NULL\n";
+                $sqlContent .= ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n";
+
+                foreach ($input['cashAdjustments'] as $cadj) {
+                    $sqlContent .= "INSERT INTO `cash_adjustments` (`id`, `voucherNo`, `type`, `walletId`, `walletName`, `amount`, `reason`, `authorizedBy`, `date`, `createdBy`, `createdAt`) VALUES (" .
+                        p_esc($cadj['id'] ?? '') . ", " .
+                        p_esc($cadj['voucherNo'] ?? '') . ", " .
+                        p_esc($cadj['type'] ?? '') . ", " .
+                        p_esc($cadj['walletId'] ?? '') . ", " .
+                        p_esc($cadj['walletName'] ?? '') . ", " .
+                        (float)($cadj['amount'] ?? 0) . ", " .
+                        p_esc($cadj['reason'] ?? '') . ", " .
+                        p_esc($cadj['authorizedBy'] ?? '') . ", " .
+                        p_esc($cadj['date'] ?? '') . ", " .
+                        p_esc($cadj['createdBy'] ?? '') . ", " .
+                        p_esc($cadj['createdAt'] ?? '') . ");\n";
                 }
                 $sqlContent .= "\n";
             }
