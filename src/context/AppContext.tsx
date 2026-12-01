@@ -10601,6 +10601,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? `ক্যাশ সমন্বয় ${voucherNo} সম্পন্ন হয়েছে।`
         : `Cash adjustment ${voucherNo} recorded.`
     );
+
+    // Immediately trigger server push so multi-device sync and local save persist instantly
+    setTimeout(() => {
+      triggerServerPush(undefined, true);
+    }, 10);
   };
 
   const adjustCash = (data: { walletId: string; type: 'ADD' | 'WITHDRAW'; amount: number; reason: string }) => {
