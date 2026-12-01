@@ -15,7 +15,11 @@
 
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, x-client-id, x-admin-id, x-admin-username, x-admin-role, Cache-Control, Pragma');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
+header('X-LiteSpeed-Cache-Control: no-cache');
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -108,6 +112,10 @@ try {
 // -------------------------------------------------------------
 // 3. Helper Functions for Snapshot Scoring, Loading & Saving
 // -------------------------------------------------------------
+function now_epoch_ms() {
+    return (int)round(microtime(true) * 1000);
+}
+
 function count_business_records($state) {
     if (!is_array($state)) return 0;
     $data = (isset($state['data']) && is_array($state['data']) && !isset($state['products'])) ? $state['data'] : $state;
@@ -329,11 +337,24 @@ switch ($action) {
                 return array_values($map);
             };
 
+            $changedKeysRaw = $input['changedKeys'] ?? ($input['data']['changedKeys'] ?? null);
+            $changedSet = null;
+
+            // Strip transient sync transport metadata before persisting snapshot
+            unset($input['sourceClientId'], $input['changedKeys'], $input['baseServerEpoch']);
+            if (isset($input['data']) && is_array($input['data'])) {
+                unset($input['data']['sourceClientId'], $input['data']['changedKeys'], $input['data']['baseServerEpoch']);
+            }
+
             $isResetWipe = !empty($input['is_reset_wipe']) || !empty($input['data']['is_reset_wipe']) || !empty($_GET['is_reset_wipe']);
 
             // Load best existing snapshot across MySQL + erp_storage + off-webroot + legacy
             $bestLoaded = load_best_snapshot($pdo, $storageDir, $externalStorageDir, __DIR__);
             $existing = !$isResetWipe && is_array($bestLoaded['data']) ? $bestLoaded['data'] : [];
+
+            if (!$isResetWipe && !empty($existing) && is_array($changedKeysRaw) && count($changedKeysRaw) > 0) {
+                $changedSet = array_flip(array_map('strval', $changedKeysRaw));
+            }
 
             if ($isResetWipe) {
                 // Create safety backup of previous snapshot before wipe
@@ -357,11 +378,13 @@ switch ($action) {
                 $input['deletedSaleInvoices'] = [];
                 $input['deletedPurchaseInvoices'] = [];
                 $input['deletedEntityIds'] = [];
-                $input['lastUpdatedEpoch'] = max(time() * 1000, isset($input['lastUpdatedEpoch']) ? (int)$input['lastUpdatedEpoch'] : 0);
+                $input['lastUpdatedEpoch'] = max(now_epoch_ms(), isset($input['lastUpdatedEpoch']) ? (int)$input['lastUpdatedEpoch'] : 0);
             } else {
                 // Merge company settings safely without losing shop details
                 $existingSettings = isset($existing['companySettings']) && is_array($existing['companySettings']) ? $existing['companySettings'] : [];
-                $incomingSettings = isset($input['companySettings']) && is_array($input['companySettings']) ? $input['companySettings'] : [];
+                $incomingSettings = (!$changedSet || isset($changedSet['companySettings']))
+                    ? (isset($input['companySettings']) && is_array($input['companySettings']) ? $input['companySettings'] : [])
+                    : [];
                 $mergedSettings = array_merge($existingSettings, $incomingSettings);
                 if (!empty($incomingSettings['companyName']) && empty($mergedSettings['name'])) {
                     $mergedSettings['name'] = $incomingSettings['companyName'];
@@ -421,39 +444,52 @@ switch ($action) {
 
                 $input['products'] = $mergeEntities(
                     isset($existing['products']) ? $existing['products'] : [],
-                    isset($input['products']) ? $input['products'] : [],
+                    (!$changedSet || isset($changedSet['products'])) ? (isset($input['products']) ? $input['products'] : []) : [],
                     $deletedProductIds
                 );
                 $input['deletedProductIds'] = $deletedProductIds;
 
                 $input['saleInvoices'] = $mergeEntities(
                     isset($existing['saleInvoices']) ? $existing['saleInvoices'] : [],
-                    isset($input['saleInvoices']) ? $input['saleInvoices'] : [],
+                    (!$changedSet || isset($changedSet['saleInvoices'])) ? (isset($input['saleInvoices']) ? $input['saleInvoices'] : []) : [],
                     $deletedSaleIds
                 );
 
                 $input['purchaseInvoices'] = $mergeEntities(
                     isset($existing['purchaseInvoices']) ? $existing['purchaseInvoices'] : [],
-                    isset($input['purchaseInvoices']) ? $input['purchaseInvoices'] : [],
+                    (!$changedSet || isset($changedSet['purchaseInvoices'])) ? (isset($input['purchaseInvoices']) ? $input['purchaseInvoices'] : []) : [],
                     $deletedPurchaseIds
                 );
 
                 foreach ($collectionsToMerge as $key) {
                     $existCol = isset($existing[$key]) ? $existing[$key] : [];
-                    $inCol = isset($input[$key]) ? $input[$key] : [];
+                    $inCol = (!$changedSet || isset($changedSet[$key])) ? (isset($input[$key]) ? $input[$key] : []) : [];
                     $tombForKey = $mergedTombstones[$key] ?? [];
                     $input[$key] = $mergeEntities($existCol, $inCol, $tombForKey);
                 }
 
-                $input['smsConfig'] = array_merge(
-                    isset($existing['smsConfig']) && is_array($existing['smsConfig']) ? $existing['smsConfig'] : [],
-                    isset($input['smsConfig']) && is_array($input['smsConfig']) ? $input['smsConfig'] : []
-                );
+                $input['smsConfig'] = (!$changedSet || isset($changedSet['smsConfig']))
+                    ? array_merge(
+                        isset($existing['smsConfig']) && is_array($existing['smsConfig']) ? $existing['smsConfig'] : [],
+                        isset($input['smsConfig']) && is_array($input['smsConfig']) ? $input['smsConfig'] : []
+                    )
+                    : (isset($existing['smsConfig']) && is_array($existing['smsConfig']) ? $existing['smsConfig'] : []);
+
+                if ($changedSet) {
+                    if (!isset($changedSet['language']) && isset($existing['language'])) {
+                        $input['language'] = $existing['language'];
+                    }
+                    if (!isset($changedSet['theme']) && isset($existing['theme'])) {
+                        $input['theme'] = $existing['theme'];
+                    }
+                }
+
                 $input['companySettings'] = $mergedSettings;
+                $existingEpoch = isset($existing['lastUpdatedEpoch']) ? (int)$existing['lastUpdatedEpoch'] : 0;
                 $input['lastUpdatedEpoch'] = max(
-                    time() * 1000,
+                    now_epoch_ms(),
                     isset($input['lastUpdatedEpoch']) ? (int)$input['lastUpdatedEpoch'] : 0,
-                    isset($existing['lastUpdatedEpoch']) ? (int)$existing['lastUpdatedEpoch'] : 0
+                    $existingEpoch + 1
                 );
             }
 
@@ -893,7 +929,7 @@ switch ($action) {
                     );
                     $stmt->execute([
                         ':state_json' => $jsonStr,
-                        ':epoch' => (int)($input['lastUpdatedEpoch'] ?? (time() * 1000)),
+                        ':epoch' => (int)($input['lastUpdatedEpoch'] ?? now_epoch_ms()),
                     ]);
 
                     $pdo->exec($sqlContent);
@@ -910,7 +946,8 @@ switch ($action) {
                 'db_error' => $dbError,
                 'storage_protected' => true,
                 'lastUpdatedEpoch' => $input['lastUpdatedEpoch'],
-                'updated_at' => date('Y-m-d H:i:s')
+                'updated_at' => date('Y-m-d H:i:s'),
+                'data' => $input
             ], JSON_UNESCAPED_UNICODE);
         } else {
             // GET: Return best authoritative snapshot across MySQL + erp_storage + off-webroot + legacy
@@ -929,7 +966,7 @@ switch ($action) {
                     'success' => true,
                     'data' => $resolved,
                     'source' => $best['source'],
-                    'lastUpdatedEpoch' => (int)($resolved['lastUpdatedEpoch'] ?? (time() * 1000)),
+                    'lastUpdatedEpoch' => (int)($resolved['lastUpdatedEpoch'] ?? now_epoch_ms()),
                     'updated_at' => date('Y-m-d H:i:s'),
                 ]);
                 echo json_encode($responsePayload, JSON_UNESCAPED_UNICODE);
@@ -937,6 +974,57 @@ switch ($action) {
                 echo json_encode(['success' => true, 'data' => null, 'empty' => true], JSON_UNESCAPED_UNICODE);
             }
         }
+        break;
+
+    case 'sync_activity':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['success' => false, 'message' => 'Method not allowed'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
+        $rawInput = file_get_contents('php://input');
+        $body = json_decode($rawInput, true);
+        $log = is_array($body['activityLog'] ?? null) ? $body['activityLog'] : null;
+        if (!$log || empty($log['id']) || empty($log['actionType'])) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Invalid activityLog payload'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
+        $best = load_best_snapshot($pdo, $storageDir, $externalStorageDir, __DIR__);
+        $state = is_array($best['data'] ?? null) ? $best['data'] : [];
+        $existingLogs = is_array($state['activityLogs'] ?? null) ? $state['activityLogs'] : [];
+        $logId = (string)$log['id'];
+        $filteredLogs = array_values(array_filter($existingLogs, function($item) use ($logId) {
+            return is_array($item) && (string)($item['id'] ?? '') !== $logId;
+        }));
+        array_unshift($filteredLogs, $log);
+        $state['activityLogs'] = array_slice($filteredLogs, 0, 1000);
+        $prevEpoch = (int)($state['lastUpdatedEpoch'] ?? 0);
+        $state['lastUpdatedEpoch'] = max(now_epoch_ms(), $prevEpoch + 1);
+
+        $jsonStr = json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        save_snapshot_everywhere($jsonStr, $storageDir, $backupsDir, $externalStorageDir, __DIR__, false);
+
+        if ($pdo) {
+            try {
+                $stmt = $pdo->prepare(
+                    "INSERT INTO `erp_state_store` (`store_key`, `state_json`, `last_updated_epoch`)
+                     VALUES ('main', :state_json, :epoch)
+                     ON DUPLICATE KEY UPDATE `state_json` = VALUES(`state_json`), `last_updated_epoch` = VALUES(`last_updated_epoch`)"
+                );
+                $stmt->execute([
+                    ':state_json' => $jsonStr,
+                    ':epoch' => (int)$state['lastUpdatedEpoch'],
+                ]);
+            } catch (Exception $e) {}
+        }
+
+        echo json_encode(array_merge($state, [
+            'success' => true,
+            'data' => $state,
+            'lastUpdatedEpoch' => (int)$state['lastUpdatedEpoch'],
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]), JSON_UNESCAPED_UNICODE);
         break;
 
     case 'download_sql':
@@ -1259,6 +1347,18 @@ switch ($action) {
 
             if (!$targetUrl) {
                 echo json_encode(['success' => false, 'message' => 'URL is required'], JSON_UNESCAPED_UNICODE);
+                exit();
+            }
+
+            $parsedTarget = @parse_url($targetUrl);
+            $scheme = strtolower($parsedTarget['scheme'] ?? '');
+            $host = strtolower($parsedTarget['host'] ?? '');
+            $isBlockedHost = !$host || $host === 'localhost' || $host === '127.0.0.1' || $host === '::1' ||
+                strpos($host, '169.254.') === 0 || strpos($host, '10.') === 0 || strpos($host, '192.168.') === 0 ||
+                $host === '0.0.0.0';
+            if (!in_array($scheme, ['http', 'https'], true) || $isBlockedHost) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'message' => 'Invalid SMS gateway URL'], JSON_UNESCAPED_UNICODE);
                 exit();
             }
 

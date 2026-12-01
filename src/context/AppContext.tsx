@@ -631,7 +631,7 @@ interface AppContextType {
   deleteUser: (id: string) => void;
   isLoggedIn: boolean;
   logout: () => void;
-  login: (username: string, password?: string) => boolean;
+  login: (username: string, password?: string, overrideUsers?: UserAccount[]) => boolean;
   switchUser: (targetUserId: string, password?: string) => boolean;
 
   // SMS Gateway & Notifications
@@ -673,6 +673,7 @@ interface AppContextType {
 
   // Cloud & Multi-Device Auto-Sync
   isSyncingWithServer: boolean;
+  isRealtimeConnected: boolean;
   lastServerSyncTime: string | null;
   serverSyncStatus: { success: boolean; message: string; timestamp?: string } | null;
   syncCountdown: number;
@@ -680,9 +681,10 @@ interface AppContextType {
   setAutoSyncIntervalSeconds: (seconds: number) => void;
   isAutoSyncEnabled: boolean;
   setIsAutoSyncEnabled: (enabled: boolean) => void;
-  triggerServerPush: (customUrl?: string, silent?: boolean) => Promise<boolean>;
+  triggerServerPush: (customUrl?: string, silent?: boolean, changedKeysOverride?: string[]) => Promise<boolean>;
   triggerServerPull: (customUrl?: string, quiet?: boolean) => Promise<boolean>;
   triggerSyncNow: () => Promise<boolean>;
+  syncBeforeLogin: () => Promise<UserAccount[]>;
   saveApiEndpoint: (url: string, autoSync?: boolean, intervalSeconds?: number) => Promise<boolean>;
   downloadAdminDeletedSqlFile: () => Promise<void>;
   fetchAdminDeletedArchive: () => Promise<AdminDeletedRecord[]>;
@@ -2339,7 +2341,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       browser: clientInfo.browser,
       os: clientInfo.os,
     };
+    suppressAutoPushForActivityOnlyRef.current = true;
     setActivityLogs(prev => [logoutLog, ...prev]);
+    syncActivityLogToServer(logoutLog);
 
     try {
       sessionStorage.removeItem('DOKANPRO_IS_LOGGED_IN');
@@ -2347,12 +2351,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'false');
       hasUnsyncedChangesRef.current = false;
     } catch {}
+    isLoggedInRef.current = false;
     setIsLoggedIn(false);
     showToast(language === 'bn' ? 'সফলভাবে লগআউট করা হয়েছে।' : 'Logged out successfully.', 'success');
   };
 
-  const login = (username: string, password?: string): boolean => {
-    const found = users.find(u => u.username.toLowerCase() === username.toLowerCase());
+  const login = (username: string, password?: string, overrideUsers?: UserAccount[]): boolean => {
+    const candidateUsers = Array.isArray(overrideUsers) && overrideUsers.length > 0 ? overrideUsers : usersRef.current;
+    const found = candidateUsers.find(u => u.username.toLowerCase() === username.toLowerCase());
     if (found) {
       if (!found.isActive) {
         showToast(language === 'bn' ? 'এই ইউজার অ্যাকাউন্ট নিষ্ক্রিয় রয়েছে।' : 'This user account is inactive.', 'error');
@@ -2366,6 +2372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       setCurrentUser(found);
+      isLoggedInRef.current = true;
       setIsLoggedIn(true);
       try {
         sessionStorage.setItem('DOKANPRO_IS_LOGGED_IN', 'true');
@@ -2375,7 +2382,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveTab(getFirstAllowedTab(found));
       }
 
-      // Record Activity Log with IP, Location & Device
+      // Notify WebSocket session with authenticated user
+      try {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({
+            type: 'erp:hello',
+            clientId: clientIdRef.current,
+            userId: found.id,
+            deviceLabel: clientDeviceInfo?.device || '',
+          }));
+        }
+      } catch {}
+
+      // Record Activity Log without overwriting server business collections from stale cache
       const clientInfo = getCachedClientDeviceInfo();
       const loginLog: ActivityLog = {
         id: `act-login-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -2397,7 +2416,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         browser: clientInfo.browser,
         os: clientInfo.os,
       };
+      suppressAutoPushForActivityOnlyRef.current = true;
       setActivityLogs(prev => [loginLog, ...prev]);
+      syncActivityLogToServer(loginLog);
 
       showToast(language === 'bn' ? `স্বাগতম, ${found.fullName}!` : `Welcome back, ${found.fullName}!`, 'success');
       return true;
@@ -2520,6 +2541,93 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return true;
   };
 
+  // Keep refs updated synchronously for real-time login/push handlers
+  const usersRef = useRef<UserAccount[]>(users);
+  useEffect(() => {
+    usersRef.current = users;
+  }, [users]);
+
+  const isLoggedInRef = useRef<boolean>(isLoggedIn);
+  useEffect(() => {
+    isLoggedInRef.current = isLoggedIn;
+  }, [isLoggedIn]);
+
+  const currentUserRef = useRef<UserAccount>(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  // Unique per-tab client ID + real-time WebSocket & digest tracking refs
+  const clientIdRef = useRef<string>(`cli-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`);
+  const wsRef = useRef<WebSocket | null>(null);
+  const [isRealtimeConnected, setIsRealtimeConnected] = useState<boolean>(false);
+  const wsConnectedRef = useRef<boolean>(false);
+  const hasLocalPersistedSnapshotRef = useRef<boolean>(
+    (() => {
+      try {
+        return Boolean(localStorage.getItem(LOCAL_STORAGE_KEY));
+      } catch {
+        return false;
+      }
+    })()
+  );
+  const suppressAutoPushForActivityOnlyRef = useRef<boolean>(false);
+  const lastSyncedDigestRef = useRef<string>('');
+  const collectionDigestsRef = useRef<Record<string, string>>({});
+  const latestFullStateRef = useRef<any>(null);
+
+  const computeCollectionDigests = (stateObj: Record<string, any>): { fullDigest: string; perKey: Record<string, string> } => {
+    const syncKeys = [
+      'companySettings',
+      'products',
+      'deletedProductIds',
+      'deletedEntityIds',
+      'categories',
+      'parties',
+      'wallets',
+      'saleInvoices',
+      'deletedSaleInvoices',
+      'saleReturns',
+      'purchaseInvoices',
+      'deletedPurchaseInvoices',
+      'purchaseReturns',
+      'purchaseOrders',
+      'quotations',
+      'salesOrders',
+      'expiredReturnLogs',
+      'installmentSchemes',
+      'employees',
+      'advanceSalaries',
+      'payrollHistory',
+      'expenseCategories',
+      'expenseVouchers',
+      'dayBookEntries',
+      'cashAdjustments',
+      'activityLogs',
+      'users',
+      'smsConfig',
+      'smsLogs',
+      'warrantyPolicies',
+      'warrantyRecords',
+      'warrantyClaims',
+      'diseaseMaster',
+      'diseaseCategories',
+    ];
+    const perKey: Record<string, string> = {};
+    const parts: string[] = [];
+    for (const k of syncKeys) {
+      let s = '';
+      try {
+        s = JSON.stringify(stateObj[k] ?? null);
+      } catch {
+        s = String(Date.now());
+      }
+      perKey[k] = s;
+      parts.push(`${k}:${s.length}:${s.slice(0, 64)}:${s.slice(-64)}`);
+    }
+    return { fullDigest: parts.join('|'), perKey };
+  };
+
   // Save changes to local storage
   useEffect(() => {
     try {
@@ -2560,8 +2668,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         diseaseCategories,
         language,
         theme,
-        lastUpdatedEpoch: Date.now(),
+        lastUpdatedEpoch: lastServerUpdatedEpochRef.current || 0,
       };
+      latestFullStateRef.current = payload;
 
       try {
         localStorage.setItem('DOKANPRO_PRODUCTS_BACKUP', JSON.stringify(products));
@@ -2584,24 +2693,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem('companySettings', JSON.stringify(companySettings));
       localStorage.setItem('dokanpro_disease_master', JSON.stringify(diseaseMaster));
       localStorage.setItem('dokanpro_disease_categories', JSON.stringify(diseaseCategories));
-      localStorage.setItem('DOKANPRO_LAST_LOCAL_UPDATE_EPOCH', String(Date.now()));
-      localHasRecordsRef.current =
-        products.length > 0 ||
-        saleInvoices.length > 0 ||
-        purchaseInvoices.length > 0 ||
-        parties.length > 0 ||
-        expenseVouchers.length > 0 ||
-        salesOrders.length > 0 ||
-        dayBookEntries.length > 0;
 
-      // If this change was NOT from a server pull, and it's not the initial mount, mark as unsynced
-      if (isMountedRef.current && !isIncomingSyncRef.current) {
+      // Only treat local state as real persisted user business data if localStorage actually held a saved snapshot OR user already synced/edited
+      if (hasLocalPersistedSnapshotRef.current || hasCompletedInitialServerSyncRef.current) {
+        localHasRecordsRef.current =
+          products.length > 0 ||
+          saleInvoices.length > 0 ||
+          purchaseInvoices.length > 0 ||
+          parties.length > 0 ||
+          expenseVouchers.length > 0 ||
+          salesOrders.length > 0 ||
+          dayBookEntries.length > 0;
+      }
+
+      // If this change came from a remote server sync or activity-only log, record the digest cleanly so we don't echo-push!
+      const { fullDigest, perKey } = computeCollectionDigests(payload);
+      if (!isMountedRef.current) {
+        isMountedRef.current = true;
+        lastSyncedDigestRef.current = fullDigest;
+        collectionDigestsRef.current = perKey;
+      } else if (isIncomingSyncRef.current) {
+        lastSyncedDigestRef.current = fullDigest;
+        collectionDigestsRef.current = perKey;
+      } else if (suppressAutoPushForActivityOnlyRef.current) {
+        suppressAutoPushForActivityOnlyRef.current = false;
+        lastSyncedDigestRef.current = fullDigest;
+        collectionDigestsRef.current = perKey;
+      } else if (fullDigest !== lastSyncedDigestRef.current) {
+        hasLocalPersistedSnapshotRef.current = true;
         if (!hasUnsyncedChangesRef.current) {
           hasUnsyncedChangesRef.current = true;
           localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'true');
         }
       }
-      isMountedRef.current = true;
     } catch (e) {
       console.warn('Failed to save to local storage', e);
       try {
@@ -2648,10 +2772,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     theme,
   ]);
 
-  // Reconcile stale Cash In Hand balance if invoices/returns were deleted leaving zero cash-in ledger sources
+  // Reconcile stale Cash In Hand balance only when logged in after initial server hydration
   const hasReconciledOrphanCashRef = useRef<boolean>(false);
   useEffect(() => {
     if (hasReconciledOrphanCashRef.current) return;
+    if (!isLoggedIn || !hasAppliedServerSnapshotRef.current) return;
     hasReconciledOrphanCashRef.current = true;
     const hasPositiveBalance = wallets.some(w => Number(w.balance || 0) > 0);
     if (
@@ -2666,11 +2791,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dayBookEntries,
       })
     ) {
-      lastPushTimeRef.current = Date.now();
-      hasUnsyncedChangesRef.current = true;
       setWallets(prev => prev.map(w => ({ ...w, balance: 0 })));
     }
-  }, []);
+  }, [isLoggedIn]);
 
   // Apply dark mode class to HTML root
   useEffect(() => {
@@ -2683,41 +2806,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [theme]);
 
   // -------------------------------------------------------------
-  // Cloud & Multi-Device Auto-Sync Implementation
+  // Cloud & Multi-Device Real-Time WebSocket + Auto-Sync Engine
   // -------------------------------------------------------------
   const [isSyncingWithServer, setIsSyncingWithServer] = useState(false);
   const lastPushTimeRef = useRef<number>(0);
-  const lastServerUpdatedEpochRef = useRef<number>(
-    (() => {
-      try {
-        const savedEpoch = localStorage.getItem('DOKANPRO_LAST_LOCAL_UPDATE_EPOCH');
-        if (savedEpoch) return Number(savedEpoch) || 0;
-        const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed?.lastUpdatedEpoch) return Number(parsed.lastUpdatedEpoch) || 0;
-        }
-      } catch {}
-      return 0;
-    })()
-  );
+  // Start epoch at 0 on fresh boot/login so initial cPanel/server pull is never skipped by stale client clock cache
+  const lastServerUpdatedEpochRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(false);
   const isPullingRef = useRef<boolean>(false);
   const isIncomingSyncRef = useRef<boolean>(false);
   const hasCompletedInitialServerSyncRef = useRef<boolean>(false);
+  const hasAppliedServerSnapshotRef = useRef<boolean>(false);
+  const lastAuthoritativePullTimeRef = useRef<number>(0);
   const localHasRecordsRef = useRef<boolean>(
-    products.length > 0 ||
-      saleInvoices.length > 0 ||
-      purchaseInvoices.length > 0 ||
-      parties.length > 0 ||
-      expenseVouchers.length > 0 ||
-      salesOrders.length > 0 ||
-      dayBookEntries.length > 0
+    hasLocalPersistedSnapshotRef.current &&
+      (products.length > 0 ||
+        saleInvoices.length > 0 ||
+        purchaseInvoices.length > 0 ||
+        parties.length > 0 ||
+        expenseVouchers.length > 0 ||
+        salesOrders.length > 0 ||
+        dayBookEntries.length > 0)
   );
   const hasUnsyncedChangesRef = useRef<boolean>(
     (() => {
       try {
-        return localStorage.getItem('DOKANPRO_HAS_UNSYNCED_CHANGES') === 'true';
+        // When logged out (e.g. LoginScreen on another device), stale browser localStorage must NEVER override cPanel
+        const hasActiveSession = sessionStorage.getItem('DOKANPRO_IS_LOGGED_IN') === 'true';
+        if (!hasActiveSession) {
+          localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'false');
+          return false;
+        }
+        return hasLocalPersistedSnapshotRef.current && localStorage.getItem('DOKANPRO_HAS_UNSYNCED_CHANGES') === 'true';
       } catch {
         return false;
       }
@@ -2751,17 +2871,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   };
 
-  // Helper to determine active endpoint
-  const getActiveApiEndpoint = (overrideUrl?: string): string => {
-    if (overrideUrl && overrideUrl.trim()) return overrideUrl.trim();
-    if (companySettings.apiEndpoint && companySettings.apiEndpoint.trim()) {
-      return companySettings.apiEndpoint.trim();
-    }
-    try {
-      const saved = localStorage.getItem('DOKANPRO_ERP_API_ENDPOINT');
-      if (saved && saved.trim()) return saved.trim();
-    } catch {}
+  const getSameOriginFallbackEndpoint = (): string => {
     if (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
+      if (wsConnectedRef.current) {
+        return `${window.location.origin}/api/sync`;
+      }
       const pathname = window.location.pathname;
       const dir = pathname.substring(0, pathname.lastIndexOf('/') + 1) || '/';
       const cleanDir = dir.endsWith('/') ? dir : `${dir}/`;
@@ -2770,9 +2884,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'api.php';
   };
 
-  // Reload local state from localStorage for multi-tab sync
+  // Helper to determine active endpoint (guards against stale localhost endpoint cached in cPanel browsers)
+  const getActiveApiEndpoint = (overrideUrl?: string): string => {
+    const isBrowserLocal =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const isLocalhostUrl = (u: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(u);
+
+    if (overrideUrl && overrideUrl.trim()) {
+      const cleanOverride = overrideUrl.trim();
+      if (isBrowserLocal || !isLocalhostUrl(cleanOverride)) {
+        return cleanOverride;
+      }
+    }
+    if (companySettings.apiEndpoint && companySettings.apiEndpoint.trim()) {
+      const cleanSettingsEp = companySettings.apiEndpoint.trim();
+      if (isBrowserLocal || !isLocalhostUrl(cleanSettingsEp)) {
+        return cleanSettingsEp;
+      }
+    }
+    try {
+      const saved = localStorage.getItem('DOKANPRO_ERP_API_ENDPOINT');
+      if (saved && saved.trim()) {
+        const cleanSaved = saved.trim();
+        if (isBrowserLocal || !isLocalhostUrl(cleanSaved)) {
+          return cleanSaved;
+        }
+      }
+    } catch {}
+    return getSameOriginFallbackEndpoint();
+  };
+
+  const buildSyncHeaders = (targetEndpoint: string, extra?: Record<string, string>): Record<string, string> => {
+    const headers: Record<string, string> = { ...(extra || {}) };
+    const isSameOrigin = typeof window !== 'undefined' && targetEndpoint.startsWith(window.location.origin);
+    const isRelative = targetEndpoint.startsWith('/');
+    if (isSameOrigin || isRelative || !targetEndpoint.includes('.php')) {
+      headers['x-client-id'] = clientIdRef.current;
+    }
+    return headers;
+  };
+
+  const syncActivityLogToServer = (activityLog: ActivityLog) => {
+    const targetUrl = getActiveApiEndpoint();
+    if (!targetUrl) return;
+    const isNodeSyncUrl = targetUrl.includes('/api/sync');
+    const endpoint = isNodeSyncUrl
+      ? `${window.location.origin}/api/sync-activity`
+      : (targetUrl.includes('?') ? `${targetUrl}&action=sync_activity` : `${targetUrl}?action=sync_activity`);
+
+    fetch(endpoint, {
+      method: 'POST',
+      headers: buildSyncHeaders(endpoint, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        activityLog,
+        sourceClientId: clientIdRef.current,
+      }),
+      keepalive: true,
+    })
+      .then(res => (res.ok ? res.json() : null))
+      .then(json => {
+        if (json && json.success && (json.data || json.products || json.activityLogs)) {
+          applyServerSnapshot(json.data || json, { quiet: true, isRealTimeWs: false });
+        }
+      })
+      .catch(() => {});
+  };
+
+  // Reload local state from localStorage for same-device multi-tab sync
   const reloadFromLocalStorage = () => {
     try {
+      isIncomingSyncRef.current = true;
       try {
         const prodBackup = localStorage.getItem('DOKANPRO_PRODUCTS_BACKUP');
         if (prodBackup) {
@@ -2793,7 +2975,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch {}
 
       const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (!saved) return;
+      if (!saved) {
+        isIncomingSyncRef.current = false;
+        return;
+      }
       const data = JSON.parse(saved);
       if (data) {
         if (data.companySettings && !localStorage.getItem('companySettings')) setCompanySettings(data.companySettings);
@@ -2844,7 +3029,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setDeletedEntityIds(data.deletedEntityIds);
         }
       }
-    } catch {}
+      setTimeout(() => {
+        isIncomingSyncRef.current = false;
+      }, 150);
+    } catch {
+      isIncomingSyncRef.current = false;
+    }
   };
 
   // -------------------------------------------------------------
@@ -3014,12 +3204,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     for (const url of candidateUrls) {
       try {
-        const res = await fetch(url, {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}_t=${Date.now()}`, {
           method: 'GET',
-          headers: {
-            'Cache-Control': 'no-cache',
-            ...getAdminRequestHeaders(),
-          },
+          cache: 'no-store',
+          headers: getAdminRequestHeaders(),
         });
         if (!res.ok) continue;
         const json = await res.json();
@@ -3117,12 +3306,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     for (const url of candidateUrls) {
       try {
-        const res = await fetch(url, {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}_t=${Date.now()}`, {
           method: 'GET',
-          headers: {
-            'Cache-Control': 'no-cache',
-            ...getAdminRequestHeaders(),
-          },
+          cache: 'no-store',
+          headers: getAdminRequestHeaders(),
         });
         if (!res.ok) continue;
         const text = await res.text();
@@ -3159,8 +3347,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  // Push full ERP state to API endpoint
-  const triggerServerPush = async (customUrl?: string, silent = false): Promise<boolean> => {
+  // Push full or delta ERP state to API endpoint
+  const triggerServerPush = async (customUrl?: string, silent = false, changedKeysOverride?: string[]): Promise<boolean> => {
     const targetUrl = getActiveApiEndpoint(customUrl);
     if (!targetUrl) return false;
 
@@ -3171,44 +3359,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastPushTimeRef.current = pushTimestamp;
 
     try {
-      const fullState = {
-        companySettings,
+      const latest = latestFullStateRef.current || {};
+      const fullStateCore: Record<string, any> = {
+        companySettings: latest.companySettings ?? companySettings,
         products: productsRef.current,
-        deletedProductIds,
+        deletedProductIds: latest.deletedProductIds ?? deletedProductIds,
         deletedEntityIds: deletedEntityIdsRef.current,
-        categories,
-        parties,
-        wallets,
-        saleInvoices,
-        deletedSaleInvoices,
-        saleReturns,
-        purchaseInvoices,
-        deletedPurchaseInvoices,
-        purchaseReturns,
-        purchaseOrders,
-        quotations,
-        salesOrders,
-        expiredReturnLogs,
-        installmentSchemes,
-        employees,
-        advanceSalaries,
-        payrollHistory,
-        expenseCategories,
-        expenseVouchers,
-        dayBookEntries,
-        cashAdjustments,
-        activityLogs,
-        users,
-        smsConfig,
-        smsLogs,
-        warrantyPolicies,
-        warrantyRecords,
-        warrantyClaims,
-        diseaseMaster,
-        diseaseCategories,
+        categories: latest.categories ?? categories,
+        parties: latest.parties ?? parties,
+        wallets: latest.wallets ?? wallets,
+        saleInvoices: latest.saleInvoices ?? saleInvoices,
+        deletedSaleInvoices: latest.deletedSaleInvoices ?? deletedSaleInvoices,
+        saleReturns: latest.saleReturns ?? saleReturns,
+        purchaseInvoices: latest.purchaseInvoices ?? purchaseInvoices,
+        deletedPurchaseInvoices: latest.deletedPurchaseInvoices ?? deletedPurchaseInvoices,
+        purchaseReturns: latest.purchaseReturns ?? purchaseReturns,
+        purchaseOrders: latest.purchaseOrders ?? purchaseOrders,
+        quotations: latest.quotations ?? quotations,
+        salesOrders: latest.salesOrders ?? salesOrders,
+        expiredReturnLogs: latest.expiredReturnLogs ?? expiredReturnLogs,
+        installmentSchemes: latest.installmentSchemes ?? installmentSchemes,
+        employees: latest.employees ?? employees,
+        advanceSalaries: latest.advanceSalaries ?? advanceSalaries,
+        payrollHistory: latest.payrollHistory ?? payrollHistory,
+        expenseCategories: latest.expenseCategories ?? expenseCategories,
+        expenseVouchers: latest.expenseVouchers ?? expenseVouchers,
+        dayBookEntries: latest.dayBookEntries ?? dayBookEntries,
+        cashAdjustments: latest.cashAdjustments ?? cashAdjustments,
+        activityLogs: latest.activityLogs ?? activityLogs,
+        users: latest.users ?? usersRef.current,
+        smsConfig: latest.smsConfig ?? smsConfig,
+        smsLogs: latest.smsLogs ?? smsLogs,
+        warrantyPolicies: latest.warrantyPolicies ?? warrantyPolicies,
+        warrantyRecords: latest.warrantyRecords ?? warrantyRecords,
+        warrantyClaims: latest.warrantyClaims ?? warrantyClaims,
+        diseaseMaster: latest.diseaseMaster ?? diseaseMaster,
+        diseaseCategories: latest.diseaseCategories ?? diseaseCategories,
         language,
         theme,
+      };
+
+      const { fullDigest, perKey } = computeCollectionDigests(fullStateCore);
+      let changedKeys: string[] | undefined = changedKeysOverride;
+      if (!changedKeys && Object.keys(collectionDigestsRef.current).length > 0) {
+        const diffKeys: string[] = [];
+        for (const [k, v] of Object.entries(perKey)) {
+          if (collectionDigestsRef.current[k] !== v) {
+            diffKeys.push(k);
+          }
+        }
+        if (diffKeys.length > 0) {
+          changedKeys = diffKeys;
+        }
+      }
+
+      const payloadToSend = {
+        ...fullStateCore,
         is_reset_wipe: false,
+        sourceClientId: clientIdRef.current,
+        baseServerEpoch: lastServerUpdatedEpochRef.current || 0,
+        ...(changedKeys && changedKeys.length > 0 ? { changedKeys } : {}),
         lastUpdatedEpoch: pushTimestamp,
       };
 
@@ -3218,18 +3428,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fullState),
+        headers: buildSyncHeaders(endpoint, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payloadToSend),
         signal: controller.signal,
+        keepalive: true,
       });
       clearTimeout(timeoutId);
 
       const json = await res.json();
       if (json && json.success) {
-        lastServerUpdatedEpochRef.current = pushTimestamp;
+        const confirmedEpoch = Number(json.lastUpdatedEpoch) || pushTimestamp;
+        lastServerUpdatedEpochRef.current = confirmedEpoch;
+        lastSyncedDigestRef.current = fullDigest;
+        collectionDigestsRef.current = perKey;
         hasUnsyncedChangesRef.current = false;
         try {
           localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'false');
+          localStorage.setItem('DOKANPRO_LAST_SERVER_EPOCH', String(confirmedEpoch));
         } catch {}
         const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         setLastServerSyncTime(now);
@@ -3239,7 +3454,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!silent) {
           setServerSyncStatus({
             success: true,
-            message: language === 'bn' ? 'হোস্ティング সার্ভারে সমস্ত ডাটা সফলভাবে সিঙ্ক ও সেভ হয়েছে।' : 'All ERP data synced to cloud successfully.',
+            message: language === 'bn' ? 'সার্ভারে সমস্ত ডাটা সফলভাবে সিঙ্ক ও সেভ হয়েছে।' : 'All ERP data synced to server successfully.',
             timestamp: now,
           });
         }
@@ -3278,16 +3493,460 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Apply authoritative server snapshot cleanly to local React state without echo loops
+  const applyServerSnapshot = (
+    rawSnapshot: any,
+    options: { quiet?: boolean; isInitial?: boolean; isRealTimeWs?: boolean; targetUrl?: string; forceAuthoritative?: boolean } = {}
+  ): UserAccount[] => {
+    const { quiet = true, isRealTimeWs = false, targetUrl, forceAuthoritative = false } = options;
+    if (!rawSnapshot || typeof rawSnapshot !== 'object') {
+      hasCompletedInitialServerSyncRef.current = true;
+      return usersRef.current;
+    }
+
+    const data = rawSnapshot.data ? rawSnapshot.data : rawSnapshot;
+    const serverEpoch = Number(data.lastUpdatedEpoch) || 0;
+
+    const serverHasRecords =
+      (Array.isArray(data.products) && data.products.length > 0) ||
+      (Array.isArray(data.saleInvoices) && data.saleInvoices.length > 0) ||
+      (Array.isArray(data.purchaseInvoices) && data.purchaseInvoices.length > 0) ||
+      (Array.isArray(data.parties) && data.parties.length > 0) ||
+      (Array.isArray(data.expenseVouchers) && data.expenseVouchers.length > 0) ||
+      (Array.isArray(data.salesOrders) && data.salesOrders.length > 0) ||
+      (Array.isArray(data.dayBookEntries) && data.dayBookEntries.length > 0);
+
+    // Anti-Wipe Guard: ONLY restore server from local when THIS device is actively logged in with pending local edits
+    // Never let a logged-out device push stale browser cache onto cPanel/server!
+    if (
+      isLoggedInRef.current &&
+      hasUnsyncedChangesRef.current &&
+      !forceAuthoritative &&
+      !data.is_reset_wipe &&
+      !serverHasRecords &&
+      localHasRecordsRef.current &&
+      hasLocalPersistedSnapshotRef.current
+    ) {
+      hasCompletedInitialServerSyncRef.current = true;
+      triggerServerPush(targetUrl, true);
+      return usersRef.current;
+    }
+
+    const latest = latestFullStateRef.current || {};
+    const curSales: SaleInvoice[] = latest.saleInvoices ?? saleInvoices;
+    const curPurchases: PurchaseInvoice[] = latest.purchaseInvoices ?? purchaseInvoices;
+    const curProducts: Product[] = productsRef.current;
+    const curParties: Party[] = latest.parties ?? parties;
+    const curExpenses: ExpenseVoucher[] = latest.expenseVouchers ?? expenseVouchers;
+    const curOrders: SalesOrder[] = latest.salesOrders ?? salesOrders;
+    const curDayBook: DayBookEntry[] = latest.dayBookEntries ?? dayBookEntries;
+    const curWallets: Wallet[] = latest.wallets ?? wallets;
+    const curDeletedSales: DeletedSaleInvoice[] = latest.deletedSaleInvoices ?? deletedSaleInvoices;
+    const curDeletedPurchases: DeletedPurchaseInvoice[] = latest.deletedPurchaseInvoices ?? deletedPurchaseInvoices;
+    const curDeletedProdIds: string[] = latest.deletedProductIds ?? deletedProductIds;
+    const curPurchaseReturns: PurchaseReturn[] = latest.purchaseReturns ?? purchaseReturns;
+    const curCashAdjustments: CashAdjustment[] = latest.cashAdjustments ?? cashAdjustments;
+    const curInstallments: InstallmentScheme[] = latest.installmentSchemes ?? installmentSchemes;
+
+    let hasNewIncomingEntries = false;
+    if (
+      (Array.isArray(data.saleInvoices) && data.saleInvoices.length !== curSales.length) ||
+      (Array.isArray(data.products) && data.products.length !== curProducts.length) ||
+      (Array.isArray(data.parties) && data.parties.length !== curParties.length) ||
+      (Array.isArray(data.purchaseInvoices) && data.purchaseInvoices.length !== curPurchases.length) ||
+      (Array.isArray(data.expenseVouchers) && data.expenseVouchers.length !== curExpenses.length) ||
+      (Array.isArray(data.salesOrders) && data.salesOrders.length !== curOrders.length) ||
+      (Array.isArray(data.dayBookEntries) && data.dayBookEntries.length !== curDayBook.length)
+    ) {
+      hasNewIncomingEntries = true;
+    }
+
+    // Skip identical snapshot ONLY if we already applied a server snapshot in this session and exact epoch matches
+    if (
+      hasAppliedServerSnapshotRef.current &&
+      !forceAuthoritative &&
+      serverEpoch > 0 &&
+      serverEpoch === lastServerUpdatedEpochRef.current &&
+      !hasNewIncomingEntries &&
+      quiet
+    ) {
+      return usersRef.current;
+    }
+
+    isIncomingSyncRef.current = true;
+
+    // Server/cPanel is strictly authoritative on login, when logged out, or whenever no unsynced local edits exist
+    const shouldMergeLocal = !forceAuthoritative && isLoggedInRef.current && hasUnsyncedChangesRef.current;
+
+    if (data.companySettings) {
+      setCompanySettings(prev => {
+        const raw = data.companySettings;
+        const resolvedName = raw.name || raw.companyName || prev.name || initialCompanySettings.name;
+        const merged: CompanySettings = {
+          ...initialCompanySettings,
+          ...prev,
+          ...raw,
+          name: resolvedName,
+          phone: raw.phone || prev.phone || initialCompanySettings.phone || '',
+          address: raw.address || prev.address || initialCompanySettings.address || '',
+          email: raw.email || prev.email || initialCompanySettings.email || '',
+        };
+        try {
+          localStorage.setItem('companySettings', JSON.stringify(merged));
+          const isBrowserLocal =
+            typeof window !== 'undefined' &&
+            (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+          const isLocalEp = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(String(merged.apiEndpoint || ''));
+          if (merged.apiEndpoint && (isBrowserLocal || !isLocalEp)) {
+            localStorage.setItem('DOKANPRO_ERP_API_ENDPOINT', merged.apiEndpoint);
+          }
+        } catch {}
+        return merged;
+      });
+    }
+
+    const mergedDeletedEntityMap: Record<string, string[]> = {};
+    const localDeletedMap = shouldMergeLocal ? (deletedEntityIdsRef.current || {}) : {};
+    const serverDeletedMap =
+      data.deletedEntityIds && typeof data.deletedEntityIds === 'object' && !Array.isArray(data.deletedEntityIds)
+        ? data.deletedEntityIds
+        : {};
+    const allTombstoneKeys = new Set<string>([...Object.keys(localDeletedMap), ...Object.keys(serverDeletedMap)]);
+    allTombstoneKeys.forEach(k => {
+      const lArr = Array.isArray(localDeletedMap[k]) ? localDeletedMap[k] : [];
+      const sArr = Array.isArray(serverDeletedMap[k]) ? serverDeletedMap[k] : [];
+      mergedDeletedEntityMap[k] = Array.from(new Set([...lArr.map(String), ...sArr.map(String)].filter(Boolean)));
+    });
+
+    const getTombstoneSet = (key: string) => new Set<string>(mergedDeletedEntityMap[key] || []);
+
+    const allDeletedSaleIds = new Set<string>([
+      ...(shouldMergeLocal ? curDeletedSales.map(d => String(d.id || d.originalInvoiceId || '')) : []),
+      ...((data.deletedSaleInvoices || []).map((d: any) => String(d.id || d.originalInvoiceId || ''))),
+      ...(mergedDeletedEntityMap.saleInvoices || []),
+    ].filter(Boolean));
+
+    const allDeletedPurchaseIds = new Set<string>([
+      ...(shouldMergeLocal ? curDeletedPurchases.map(d => String(d.id || d.originalPurchaseId || d.billNumber || '')) : []),
+      ...((data.deletedPurchaseInvoices || []).map((d: any) => String(d.id || d.originalPurchaseId || d.billNumber || ''))),
+      ...(mergedDeletedEntityMap.purchaseInvoices || []),
+    ].filter(Boolean));
+
+    const allDeletedProductIds = new Set<string>([
+      ...(shouldMergeLocal ? curDeletedProdIds.map(String) : []),
+      ...((data.deletedProductIds || []).map((d: any) => String(d))),
+      ...(mergedDeletedEntityMap.products || []),
+    ].filter(Boolean));
+
+    let nextUsersList: UserAccount[] = usersRef.current;
+
+    if (data.is_reset_wipe) {
+      setProducts(Array.isArray(data.products) ? data.products : []);
+      setDeletedProductIds([]);
+      deletedEntityIdsRef.current = {};
+      setDeletedEntityIds({});
+      try {
+        localStorage.removeItem('DOKANPRO_DELETED_ENTITY_IDS');
+      } catch {}
+      setCategories(Array.isArray(data.categories) ? data.categories : []);
+      setParties(Array.isArray(data.parties) ? data.parties : []);
+      setWallets(Array.isArray(data.wallets) ? data.wallets : initialWallets);
+      setSaleInvoices(Array.isArray(data.saleInvoices) ? data.saleInvoices : []);
+      setDeletedSaleInvoices([]);
+      setSaleReturns(Array.isArray(data.saleReturns) ? data.saleReturns : []);
+      setPurchaseInvoices(Array.isArray(data.purchaseInvoices) ? data.purchaseInvoices : []);
+      setDeletedPurchaseInvoices([]);
+      setPurchaseReturns(Array.isArray(data.purchaseReturns) ? data.purchaseReturns : []);
+      setPurchaseOrders(Array.isArray(data.purchaseOrders) ? data.purchaseOrders : []);
+      setQuotations(Array.isArray(data.quotations) ? data.quotations : []);
+      setSalesOrders(Array.isArray(data.salesOrders) ? data.salesOrders : []);
+      setExpiredReturnLogs(Array.isArray(data.expiredReturnLogs) ? data.expiredReturnLogs : []);
+      setInstallmentSchemes(Array.isArray(data.installmentSchemes) ? data.installmentSchemes : []);
+      setEmployees(Array.isArray(data.employees) ? data.employees : []);
+      setAdvanceSalaries(Array.isArray(data.advanceSalaries) ? data.advanceSalaries : []);
+      setPayrollHistory(Array.isArray(data.payrollHistory) ? data.payrollHistory : []);
+      setExpenseCategories(Array.isArray(data.expenseCategories) ? data.expenseCategories : initialExpenseCategories);
+      setExpenseVouchers(Array.isArray(data.expenseVouchers) ? data.expenseVouchers : []);
+      setDayBookEntries(
+        Array.isArray(data.dayBookEntries)
+          ? dedupeTransactionDayBookEntries(
+              data.dayBookEntries,
+              Array.isArray(data.saleInvoices) ? data.saleInvoices : [],
+              Array.isArray(data.purchaseInvoices) ? data.purchaseInvoices : []
+            ).cleaned
+          : []
+      );
+      setCashAdjustments(Array.isArray(data.cashAdjustments) ? data.cashAdjustments : []);
+      setActivityLogs(Array.isArray(data.activityLogs) ? data.activityLogs : []);
+      nextUsersList = Array.isArray(data.users) && data.users.length > 0 ? data.users : initialUsers;
+      setUsers(nextUsersList);
+      setSmsLogs(Array.isArray(data.smsLogs) ? data.smsLogs : []);
+      setWarrantyPolicies(Array.isArray(data.warrantyPolicies) ? data.warrantyPolicies : initialWarrantyPolicies);
+      setWarrantyRecords(Array.isArray(data.warrantyRecords) ? data.warrantyRecords : []);
+      setWarrantyClaims(Array.isArray(data.warrantyClaims) ? data.warrantyClaims : []);
+    } else {
+      deletedEntityIdsRef.current = mergedDeletedEntityMap;
+      setDeletedEntityIds(mergedDeletedEntityMap);
+      try {
+        localStorage.setItem('DOKANPRO_DELETED_ENTITY_IDS', JSON.stringify(mergedDeletedEntityMap));
+      } catch {}
+
+      const filterByTombstone = <T extends { id?: string | number }>(arr: T[], key: string): T[] => {
+        const set = getTombstoneSet(key);
+        if (set.size === 0) return arr;
+        return arr.filter(item => item && !set.has(String(item.id)));
+      };
+
+      if (Array.isArray(data.products)) {
+        setProducts(prev => {
+          const merged = shouldMergeLocal ? mergeEntitiesById(prev, data.products) : data.products;
+          return (merged as Product[]).filter(p => p && !allDeletedProductIds.has(String(p.id)));
+        });
+      }
+      if (Array.isArray(data.categories)) {
+        setCategories(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.categories) : data.categories, 'categories'));
+      }
+      if (Array.isArray(data.parties)) {
+        setParties(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.parties) : data.parties, 'parties'));
+      }
+      if (Array.isArray(data.wallets) && data.wallets.length > 0) {
+        const shouldZeroPulledWallets = hasOnlyZeroCashInSources({
+          deletedEntityIds: mergedDeletedEntityMap,
+          deletedSaleInvoices: Array.isArray(data.deletedSaleInvoices) ? data.deletedSaleInvoices : curDeletedSales,
+          saleInvoices: Array.isArray(data.saleInvoices) ? data.saleInvoices : curSales,
+          cashAdjustments: Array.isArray(data.cashAdjustments) ? data.cashAdjustments : curCashAdjustments,
+          installmentSchemes: Array.isArray(data.installmentSchemes) ? data.installmentSchemes : curInstallments,
+          purchaseReturns: Array.isArray(data.purchaseReturns) ? data.purchaseReturns : curPurchaseReturns,
+          dayBookEntries: Array.isArray(data.dayBookEntries) ? data.dayBookEntries : curDayBook,
+        });
+        setWallets(prev => {
+          const mergedW = filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.wallets) : data.wallets, 'wallets');
+          return shouldZeroPulledWallets ? mergedW.map(w => ({ ...w, balance: 0 })) : mergedW;
+        });
+      }
+
+      const mergedSalesList: SaleInvoice[] = Array.isArray(data.saleInvoices)
+        ? dedupeById(
+            (shouldMergeLocal ? mergeEntitiesById(curSales, data.saleInvoices) : data.saleInvoices) as SaleInvoice[]
+          ).filter(
+            inv => !allDeletedSaleIds.has(String(inv.id)) && (!inv.invoiceNumber || !allDeletedSaleIds.has(String(inv.invoiceNumber)))
+          )
+        : curSales;
+
+      if (Array.isArray(data.saleInvoices)) {
+        setSaleInvoices(prev => {
+          const merged = shouldMergeLocal ? mergeEntitiesById(prev, data.saleInvoices) : data.saleInvoices;
+          return dedupeById(merged as SaleInvoice[]).filter(
+            inv => !allDeletedSaleIds.has(String(inv.id)) && (!inv.invoiceNumber || !allDeletedSaleIds.has(String(inv.invoiceNumber)))
+          );
+        });
+      }
+      if (Array.isArray(data.deletedSaleInvoices)) {
+        setDeletedSaleInvoices(prev =>
+          filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.deletedSaleInvoices) : data.deletedSaleInvoices, 'deletedSaleInvoices')
+        );
+      }
+      if (Array.isArray(data.saleReturns)) {
+        setSaleReturns(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.saleReturns) : data.saleReturns, 'saleReturns'));
+      }
+
+      const mergedPurchasesList: PurchaseInvoice[] = Array.isArray(data.purchaseInvoices)
+        ? dedupeById(
+            (shouldMergeLocal ? mergeEntitiesById(curPurchases, data.purchaseInvoices) : data.purchaseInvoices) as PurchaseInvoice[]
+          ).filter(
+            inv => !allDeletedPurchaseIds.has(String(inv.id)) && (!inv.billNumber || !allDeletedPurchaseIds.has(String(inv.billNumber)))
+          )
+        : curPurchases;
+
+      if (Array.isArray(data.purchaseInvoices)) {
+        setPurchaseInvoices(prev => {
+          const merged = shouldMergeLocal ? mergeEntitiesById(prev, data.purchaseInvoices) : data.purchaseInvoices;
+          return dedupeById(merged as PurchaseInvoice[]).filter(
+            inv => !allDeletedPurchaseIds.has(String(inv.id)) && (!inv.billNumber || !allDeletedPurchaseIds.has(String(inv.billNumber)))
+          );
+        });
+      }
+      if (Array.isArray(data.deletedPurchaseInvoices)) {
+        setDeletedPurchaseInvoices(prev =>
+          filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.deletedPurchaseInvoices) : data.deletedPurchaseInvoices, 'deletedPurchaseInvoices')
+        );
+      }
+      if (Array.isArray(data.purchaseReturns)) {
+        setPurchaseReturns(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.purchaseReturns) : data.purchaseReturns, 'purchaseReturns'));
+      }
+      if (Array.isArray(data.purchaseOrders)) {
+        setPurchaseOrders(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.purchaseOrders) : data.purchaseOrders, 'purchaseOrders'));
+      }
+      if (Array.isArray(data.quotations)) {
+        setQuotations(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.quotations) : data.quotations, 'quotations'));
+      }
+      if (Array.isArray(data.salesOrders)) {
+        setSalesOrders(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.salesOrders) : data.salesOrders, 'salesOrders'));
+      }
+      if (Array.isArray(data.expiredReturnLogs)) {
+        setExpiredReturnLogs(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.expiredReturnLogs) : data.expiredReturnLogs, 'expiredReturnLogs'));
+      }
+      if (Array.isArray(data.installmentSchemes)) {
+        setInstallmentSchemes(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.installmentSchemes) : data.installmentSchemes, 'installmentSchemes'));
+      }
+      if (Array.isArray(data.employees)) {
+        setEmployees(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.employees) : data.employees, 'employees'));
+      }
+      if (Array.isArray(data.advanceSalaries)) {
+        setAdvanceSalaries(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.advanceSalaries) : data.advanceSalaries, 'advanceSalaries'));
+      }
+      if (Array.isArray(data.payrollHistory)) {
+        setPayrollHistory(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.payrollHistory) : data.payrollHistory, 'payrollHistory'));
+      }
+      if (Array.isArray(data.expenseCategories) && data.expenseCategories.length > 0) {
+        setExpenseCategories(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.expenseCategories) : data.expenseCategories, 'expenseCategories'));
+      }
+      if (Array.isArray(data.expenseVouchers)) {
+        setExpenseVouchers(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.expenseVouchers) : data.expenseVouchers, 'expenseVouchers'));
+      }
+      if (Array.isArray(data.dayBookEntries)) {
+        setDayBookEntries(prev => {
+          const filtered = filterByTombstone<DayBookEntry>(
+            shouldMergeLocal
+              ? mergeEntitiesById(prev, data.dayBookEntries as DayBookEntry[])
+              : (data.dayBookEntries as DayBookEntry[]),
+            'dayBookEntries'
+          );
+          return dedupeTransactionDayBookEntries(filtered, mergedSalesList, mergedPurchasesList).cleaned;
+        });
+      }
+      if (Array.isArray(data.cashAdjustments)) {
+        setCashAdjustments(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.cashAdjustments) : data.cashAdjustments, 'cashAdjustments'));
+      }
+      if (Array.isArray(data.activityLogs)) {
+        setActivityLogs(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.activityLogs) : data.activityLogs, 'activityLogs'));
+      }
+      if (Array.isArray(data.users) && data.users.length > 0) {
+        nextUsersList = filterByTombstone(shouldMergeLocal ? mergeEntitiesById(usersRef.current, data.users) : data.users, 'users');
+        setUsers(nextUsersList);
+        usersRef.current = nextUsersList;
+
+        // Keep logged-in user's permissions/profile synced live across devices
+        if (isLoggedInRef.current && currentUserRef.current) {
+          const refreshedSelf = nextUsersList.find(u => u.id === currentUserRef.current.id);
+          if (refreshedSelf) {
+            setCurrentUser(refreshedSelf);
+            try {
+              sessionStorage.setItem('DOKANPRO_CURRENT_USER', JSON.stringify(refreshedSelf));
+            } catch {}
+          }
+        }
+      }
+      if (data.smsConfig) {
+        setSmsConfig(prev => ({ ...prev, ...data.smsConfig }));
+      }
+      if (Array.isArray(data.smsLogs)) {
+        setSmsLogs(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.smsLogs) : data.smsLogs, 'smsLogs'));
+      }
+      if (Array.isArray(data.warrantyPolicies) && data.warrantyPolicies.length > 0) {
+        setWarrantyPolicies(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.warrantyPolicies) : data.warrantyPolicies, 'warrantyPolicies'));
+      }
+      if (Array.isArray(data.warrantyRecords)) {
+        setWarrantyRecords(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.warrantyRecords) : data.warrantyRecords, 'warrantyRecords'));
+      }
+      if (Array.isArray(data.warrantyClaims)) {
+        setWarrantyClaims(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.warrantyClaims) : data.warrantyClaims, 'warrantyClaims'));
+      }
+      if (Array.isArray(data.diseaseMaster) && data.diseaseMaster.length > 0) {
+        setDiseaseMaster(prev => shouldMergeLocal ? mergeEntitiesById(prev, data.diseaseMaster) : data.diseaseMaster);
+      }
+      if (Array.isArray(data.diseaseCategories) && data.diseaseCategories.length > 0) {
+        setDiseaseCategories(prev => shouldMergeLocal ? mergeEntitiesById(prev, data.diseaseCategories) : data.diseaseCategories);
+      }
+    }
+
+    const appliedEpoch = serverEpoch || Date.now();
+    lastServerUpdatedEpochRef.current = appliedEpoch;
+    hasAppliedServerSnapshotRef.current = true;
+    hasCompletedInitialServerSyncRef.current = true;
+    hasLocalPersistedSnapshotRef.current = true;
+    if (!shouldMergeLocal) {
+      hasUnsyncedChangesRef.current = false;
+      try {
+        localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'false');
+      } catch {}
+    }
+
+    // Reset incoming flag right after React finishes committing this batch so subsequent local edits are never ignored
+    setTimeout(() => {
+      isIncomingSyncRef.current = false;
+    }, 200);
+
+    const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setLastServerSyncTime(now);
+    try {
+      localStorage.setItem('DOKANPRO_LAST_SYNC_TIME', now);
+      localStorage.setItem('DOKANPRO_LAST_SERVER_EPOCH', String(appliedEpoch));
+    } catch {}
+
+    setServerSyncStatus({
+      success: true,
+      message: language === 'bn' ? 'সার্ভার থেকে সমস্ত লাইভ ডাটা সফলভাবে ডাউনলোড ও সিঙ্ক হয়েছে।' : 'Synced successfully from server.',
+      timestamp: now,
+    });
+
+    if (!quiet) {
+      showToast(language === 'bn' ? 'সার্ভার থেকে সমস্ত ডাটা সফলভাবে সিঙ্ক ও আপডেট হয়েছে!' : 'All ERP records synced and loaded from server!', 'success');
+    } else if (isRealTimeWs && hasNewIncomingEntries && isLoggedInRef.current) {
+      showToast(
+        language === 'bn'
+          ? '🔄 লাইভ সিঙ্ক: অন্য ডিভাইসের নতুন এন্ট্রি/তথ্য সাথে সাথে যুক্ত হয়েছে!'
+          : '🔄 Live Sync: New entry from another device synced immediately!',
+        'info'
+      );
+    }
+
+    return nextUsersList;
+  };
+
+  // Helper: fetch latest JSON snapshot from primary endpoint with automatic same-origin fallback (no CORS-preflight headers or HTTP cache)
+  const fetchSnapshotWithFallback = async (
+    primaryUrl: string,
+    timeoutMs: number
+  ): Promise<{ json: any; usedUrl: string } | null> => {
+    const fallbackUrl = getSameOriginFallbackEndpoint();
+    const candidates = primaryUrl && primaryUrl !== fallbackUrl ? [primaryUrl, fallbackUrl] : [primaryUrl];
+
+    for (const baseUrl of candidates) {
+      if (!baseUrl) continue;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        const endpoint = `${baseUrl}${sep}action=sync_all&_t=${Date.now()}`;
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (json && typeof json === 'object') {
+          return { json, usedUrl: baseUrl };
+        }
+      } catch {
+        clearTimeout(timeoutId);
+      }
+    }
+    return null;
+  };
+
   // Pull latest snapshot from server to sync all devices in real-time
-  const triggerServerPull = async (customUrl?: string, quiet = false): Promise<boolean> => {
+  const triggerServerPull = async (customUrl?: string, quiet = false, forceAuthoritative = false): Promise<boolean> => {
     const targetUrl = getActiveApiEndpoint(customUrl);
     if (!targetUrl) return false;
 
-    // Prevent overlapping pull calls
-    if (isPullingRef.current) return false;
+    // Prevent overlapping pull calls unless forced authoritatively
+    if (isPullingRef.current && !forceAuthoritative) return false;
 
-    // Safety guard: if local device made an entry/edit or pushed within the last 4.5s, or has unsynced edits during a quiet pull, don't overwrite with older server data
-    if (Date.now() - lastPushTimeRef.current < 4500 || (hasUnsyncedChangesRef.current && quiet)) {
+    // Safety guard: during a background poll right after this tab pushed (within 1.5s), skip redundant pull
+    if (quiet && !forceAuthoritative && Date.now() - lastPushTimeRef.current < 1500) {
       return false;
     }
 
@@ -3297,385 +3956,79 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     try {
-      const endpoint = targetUrl.includes('?') ? `${targetUrl}&action=sync_all` : `${targetUrl}?action=sync_all`;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-      const res = await fetch(endpoint, {
-        method: 'GET',
-        headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      const json = await res.json();
-
-      if (json && (json.products || json.saleInvoices || json.companySettings || json.data)) {
-        isIncomingSyncRef.current = true;
-        const data = json.data ? json.data : json;
-        const serverEpoch = Number(data.lastUpdatedEpoch) || 0;
-
-        // Compare if incoming data has meaningful changes / new entries
-        let hasNewIncomingEntries = false;
-        if (
-          (Array.isArray(data.saleInvoices) && data.saleInvoices.length !== saleInvoices.length) ||
-          (Array.isArray(data.products) && data.products.length !== products.length) ||
-          (Array.isArray(data.parties) && data.parties.length !== parties.length) ||
-          (Array.isArray(data.purchaseInvoices) && data.purchaseInvoices.length !== purchaseInvoices.length) ||
-          (Array.isArray(data.expenseVouchers) && data.expenseVouchers.length !== expenseVouchers.length) ||
-          (Array.isArray(data.salesOrders) && data.salesOrders.length !== salesOrders.length) ||
-          (Array.isArray(data.dayBookEntries) && data.dayBookEntries.length !== dayBookEntries.length)
-        ) {
-          hasNewIncomingEntries = true;
-        }
-
-        const serverHasRecords =
-          (Array.isArray(data.products) && data.products.length > 0) ||
-          (Array.isArray(data.saleInvoices) && data.saleInvoices.length > 0) ||
-          (Array.isArray(data.purchaseInvoices) && data.purchaseInvoices.length > 0) ||
-          (Array.isArray(data.parties) && data.parties.length > 0) ||
-          (Array.isArray(data.expenseVouchers) && data.expenseVouchers.length > 0) ||
-          (Array.isArray(data.salesOrders) && data.salesOrders.length > 0) ||
-          (Array.isArray(data.dayBookEntries) && data.dayBookEntries.length > 0);
-
-        // Anti-Wipe Guard: If server returns an empty non-reset snapshot while local storage has real records
-        // (e.g., after a deployment where server files were re-uploaded), preserve local data and restore server!
-        if (!data.is_reset_wipe && !serverHasRecords && localHasRecordsRef.current) {
-          hasCompletedInitialServerSyncRef.current = true;
-          isIncomingSyncRef.current = false;
-          triggerServerPush(targetUrl, true);
-          return true;
-        }
-
-        if (serverEpoch > 0 && serverEpoch <= lastServerUpdatedEpochRef.current && !hasNewIncomingEntries && quiet) {
-          // Already have the latest or newer version
-          hasCompletedInitialServerSyncRef.current = true;
-          isIncomingSyncRef.current = false;
-          return true;
-        }
-
-        // Smart multi-device merge logic:
-        // Never overwrite existing local business records unless it is an intentional factory reset wipe.
-        const shouldMerge = hasUnsyncedChangesRef.current || hasCompletedInitialServerSyncRef.current || localHasRecordsRef.current;
-
-        // Safe merge for companySettings: never allow name, phone, address to be wiped
-        if (data.companySettings) {
-          setCompanySettings(prev => {
-            const raw = data.companySettings;
-            const resolvedName = raw.name || raw.companyName || prev.name || initialCompanySettings.name;
-            const merged: CompanySettings = {
-              ...initialCompanySettings,
-              ...prev,
-              ...raw,
-              name: resolvedName,
-              phone: raw.phone || prev.phone || initialCompanySettings.phone || '',
-              address: raw.address || prev.address || initialCompanySettings.address || '',
-              email: raw.email || prev.email || initialCompanySettings.email || '',
-            };
-            try {
-              localStorage.setItem('companySettings', JSON.stringify(merged));
-              if (merged.apiEndpoint) {
-                localStorage.setItem('DOKANPRO_ERP_API_ENDPOINT', merged.apiEndpoint);
-              }
-            } catch {}
-            return merged;
-          });
-        }
-
-        const mergedDeletedEntityMap: Record<string, string[]> = {};
-        const localDeletedMap = deletedEntityIdsRef.current || {};
-        const serverDeletedMap =
-          data.deletedEntityIds && typeof data.deletedEntityIds === 'object' && !Array.isArray(data.deletedEntityIds)
-            ? data.deletedEntityIds
-            : {};
-        const allTombstoneKeys = new Set<string>([...Object.keys(localDeletedMap), ...Object.keys(serverDeletedMap)]);
-        allTombstoneKeys.forEach(k => {
-          const lArr = Array.isArray(localDeletedMap[k]) ? localDeletedMap[k] : [];
-          const sArr = Array.isArray(serverDeletedMap[k]) ? serverDeletedMap[k] : [];
-          mergedDeletedEntityMap[k] = Array.from(new Set([...lArr.map(String), ...sArr.map(String)].filter(Boolean)));
-        });
-
-        const getTombstoneSet = (key: string) => new Set<string>(mergedDeletedEntityMap[key] || []);
-
-        const allDeletedSaleIds = new Set<string>([
-          ...deletedSaleInvoices.map(d => String(d.id || d.originalInvoiceId || '')),
-          ...((data.deletedSaleInvoices || []).map((d: any) => String(d.id || d.originalInvoiceId || ''))),
-          ...(mergedDeletedEntityMap.saleInvoices || []),
-        ].filter(Boolean));
-
-        const allDeletedPurchaseIds = new Set<string>([
-          ...deletedPurchaseInvoices.map(d => String(d.id || d.originalPurchaseId || d.billNumber || '')),
-          ...((data.deletedPurchaseInvoices || []).map((d: any) => String(d.id || d.originalPurchaseId || d.billNumber || ''))),
-          ...(mergedDeletedEntityMap.purchaseInvoices || []),
-        ].filter(Boolean));
-
-        const allDeletedProductIds = new Set<string>([
-          ...deletedProductIds.map(String),
-          ...((data.deletedProductIds || []).map((d: any) => String(d))),
-          ...(mergedDeletedEntityMap.products || []),
-        ].filter(Boolean));
-        
-        // If server sent a reset / wipe snapshot, directly set clean empty states
-        if (data.is_reset_wipe) {
-          setProducts(Array.isArray(data.products) ? data.products : []);
-          setDeletedProductIds([]);
-          deletedEntityIdsRef.current = {};
-          setDeletedEntityIds({});
-          try {
-            localStorage.removeItem('DOKANPRO_DELETED_ENTITY_IDS');
-          } catch {}
-          setCategories(Array.isArray(data.categories) ? data.categories : []);
-          setParties(Array.isArray(data.parties) ? data.parties : []);
-          setWallets(Array.isArray(data.wallets) ? data.wallets : initialWallets);
-          setSaleInvoices(Array.isArray(data.saleInvoices) ? data.saleInvoices : []);
-          setDeletedSaleInvoices([]);
-          setSaleReturns(Array.isArray(data.saleReturns) ? data.saleReturns : []);
-          setPurchaseInvoices(Array.isArray(data.purchaseInvoices) ? data.purchaseInvoices : []);
-          setDeletedPurchaseInvoices([]);
-          setPurchaseReturns(Array.isArray(data.purchaseReturns) ? data.purchaseReturns : []);
-          setPurchaseOrders(Array.isArray(data.purchaseOrders) ? data.purchaseOrders : []);
-          setQuotations(Array.isArray(data.quotations) ? data.quotations : []);
-          setSalesOrders(Array.isArray(data.salesOrders) ? data.salesOrders : []);
-          setExpiredReturnLogs(Array.isArray(data.expiredReturnLogs) ? data.expiredReturnLogs : []);
-          setInstallmentSchemes(Array.isArray(data.installmentSchemes) ? data.installmentSchemes : []);
-          setEmployees(Array.isArray(data.employees) ? data.employees : []);
-          setAdvanceSalaries(Array.isArray(data.advanceSalaries) ? data.advanceSalaries : []);
-          setPayrollHistory(Array.isArray(data.payrollHistory) ? data.payrollHistory : []);
-          setExpenseCategories(Array.isArray(data.expenseCategories) ? data.expenseCategories : initialExpenseCategories);
-          setExpenseVouchers(Array.isArray(data.expenseVouchers) ? data.expenseVouchers : []);
-          setDayBookEntries(
-            Array.isArray(data.dayBookEntries)
-              ? dedupeTransactionDayBookEntries(
-                  data.dayBookEntries,
-                  Array.isArray(data.saleInvoices) ? data.saleInvoices : [],
-                  Array.isArray(data.purchaseInvoices) ? data.purchaseInvoices : []
-                ).cleaned
-              : []
-          );
-          setCashAdjustments(Array.isArray(data.cashAdjustments) ? data.cashAdjustments : []);
-          setActivityLogs(Array.isArray(data.activityLogs) ? data.activityLogs : []);
-          setUsers(Array.isArray(data.users) && data.users.length > 0 ? data.users : initialUsers);
-          setSmsLogs(Array.isArray(data.smsLogs) ? data.smsLogs : []);
-          setWarrantyPolicies(Array.isArray(data.warrantyPolicies) ? data.warrantyPolicies : initialWarrantyPolicies);
-          setWarrantyRecords(Array.isArray(data.warrantyRecords) ? data.warrantyRecords : []);
-          setWarrantyClaims(Array.isArray(data.warrantyClaims) ? data.warrantyClaims : []);
-        } else {
-          // Persist merged tombstones so Admin deletions never reappear across reloads or devices
-          deletedEntityIdsRef.current = mergedDeletedEntityMap;
-          setDeletedEntityIds(mergedDeletedEntityMap);
-          try {
-            localStorage.setItem('DOKANPRO_DELETED_ENTITY_IDS', JSON.stringify(mergedDeletedEntityMap));
-          } catch {}
-
-          const filterByTombstone = <T extends { id?: string | number }>(arr: T[], key: string): T[] => {
-            const set = getTombstoneSet(key);
-            if (set.size === 0) return arr;
-            return arr.filter(item => item && !set.has(String(item.id)));
-          };
-
-          // Smart multi-device union merge: never overwrite or wipe local unsynced entries, and honor tombstones
-          if (Array.isArray(data.products)) {
-            setProducts(prev => {
-              const merged = shouldMerge ? mergeEntitiesById(prev, data.products) : data.products;
-              return (merged as Product[]).filter(p => p && !allDeletedProductIds.has(String(p.id)));
-            });
-          }
-          if (Array.isArray(data.categories)) {
-            setCategories(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.categories) : data.categories, 'categories'));
-          }
-          if (Array.isArray(data.parties)) {
-            setParties(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.parties) : data.parties, 'parties'));
-          }
-          if (Array.isArray(data.wallets) && data.wallets.length > 0) {
-            const shouldZeroPulledWallets = hasOnlyZeroCashInSources({
-              deletedEntityIds: mergedDeletedEntityMap,
-              deletedSaleInvoices: Array.isArray(data.deletedSaleInvoices) ? data.deletedSaleInvoices : deletedSaleInvoices,
-              saleInvoices: Array.isArray(data.saleInvoices) ? data.saleInvoices : saleInvoices,
-              cashAdjustments: Array.isArray(data.cashAdjustments) ? data.cashAdjustments : cashAdjustments,
-              installmentSchemes: Array.isArray(data.installmentSchemes) ? data.installmentSchemes : installmentSchemes,
-              purchaseReturns: Array.isArray(data.purchaseReturns) ? data.purchaseReturns : purchaseReturns,
-              dayBookEntries: Array.isArray(data.dayBookEntries) ? data.dayBookEntries : dayBookEntries,
-            });
-            setWallets(prev => {
-              const mergedW = filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.wallets) : data.wallets, 'wallets');
-              return shouldZeroPulledWallets ? mergedW.map(w => ({ ...w, balance: 0 })) : mergedW;
-            });
-          }
-          const mergedSalesList: SaleInvoice[] = Array.isArray(data.saleInvoices)
-            ? dedupeById(
-                (shouldMerge ? mergeEntitiesById(saleInvoices, data.saleInvoices) : data.saleInvoices) as SaleInvoice[]
-              ).filter(
-                inv => !allDeletedSaleIds.has(String(inv.id)) && (!inv.invoiceNumber || !allDeletedSaleIds.has(String(inv.invoiceNumber)))
-              )
-            : saleInvoices;
-
-          if (Array.isArray(data.saleInvoices)) {
-            setSaleInvoices(prev => {
-              const merged = shouldMerge ? mergeEntitiesById(prev, data.saleInvoices) : data.saleInvoices;
-              return dedupeById(merged as SaleInvoice[]).filter(
-                inv => !allDeletedSaleIds.has(String(inv.id)) && (!inv.invoiceNumber || !allDeletedSaleIds.has(String(inv.invoiceNumber)))
-              );
-            });
-          }
-          if (Array.isArray(data.deletedSaleInvoices)) {
-            setDeletedSaleInvoices(prev =>
-              filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.deletedSaleInvoices) : data.deletedSaleInvoices, 'deletedSaleInvoices')
-            );
-          }
-          if (Array.isArray(data.saleReturns)) {
-            setSaleReturns(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.saleReturns) : data.saleReturns, 'saleReturns'));
-          }
-
-          const mergedPurchasesList: PurchaseInvoice[] = Array.isArray(data.purchaseInvoices)
-            ? dedupeById(
-                (shouldMerge ? mergeEntitiesById(purchaseInvoices, data.purchaseInvoices) : data.purchaseInvoices) as PurchaseInvoice[]
-              ).filter(
-                inv => !allDeletedPurchaseIds.has(String(inv.id)) && (!inv.billNumber || !allDeletedPurchaseIds.has(String(inv.billNumber)))
-              )
-            : purchaseInvoices;
-
-          if (Array.isArray(data.purchaseInvoices)) {
-            setPurchaseInvoices(prev => {
-              const merged = shouldMerge ? mergeEntitiesById(prev, data.purchaseInvoices) : data.purchaseInvoices;
-              return dedupeById(merged as PurchaseInvoice[]).filter(
-                inv => !allDeletedPurchaseIds.has(String(inv.id)) && (!inv.billNumber || !allDeletedPurchaseIds.has(String(inv.billNumber)))
-              );
-            });
-          }
-          if (Array.isArray(data.deletedPurchaseInvoices)) {
-            setDeletedPurchaseInvoices(prev =>
-              filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.deletedPurchaseInvoices) : data.deletedPurchaseInvoices, 'deletedPurchaseInvoices')
-            );
-          }
-          if (Array.isArray(data.purchaseReturns)) {
-            setPurchaseReturns(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.purchaseReturns) : data.purchaseReturns, 'purchaseReturns'));
-          }
-          if (Array.isArray(data.purchaseOrders)) {
-            setPurchaseOrders(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.purchaseOrders) : data.purchaseOrders, 'purchaseOrders'));
-          }
-          if (Array.isArray(data.quotations)) {
-            setQuotations(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.quotations) : data.quotations, 'quotations'));
-          }
-          if (Array.isArray(data.salesOrders)) {
-            setSalesOrders(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.salesOrders) : data.salesOrders, 'salesOrders'));
-          }
-          if (Array.isArray(data.expiredReturnLogs)) {
-            setExpiredReturnLogs(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.expiredReturnLogs) : data.expiredReturnLogs, 'expiredReturnLogs'));
-          }
-          if (Array.isArray(data.installmentSchemes)) {
-            setInstallmentSchemes(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.installmentSchemes) : data.installmentSchemes, 'installmentSchemes'));
-          }
-          if (Array.isArray(data.employees)) {
-            setEmployees(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.employees) : data.employees, 'employees'));
-          }
-          if (Array.isArray(data.advanceSalaries)) {
-            setAdvanceSalaries(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.advanceSalaries) : data.advanceSalaries, 'advanceSalaries'));
-          }
-          if (Array.isArray(data.payrollHistory)) {
-            setPayrollHistory(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.payrollHistory) : data.payrollHistory, 'payrollHistory'));
-          }
-          if (Array.isArray(data.expenseCategories) && data.expenseCategories.length > 0) {
-            setExpenseCategories(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.expenseCategories) : data.expenseCategories, 'expenseCategories'));
-          }
-          if (Array.isArray(data.expenseVouchers)) {
-            setExpenseVouchers(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.expenseVouchers) : data.expenseVouchers, 'expenseVouchers'));
-          }
-          if (Array.isArray(data.dayBookEntries)) {
-            setDayBookEntries(prev => {
-              const filtered = filterByTombstone<DayBookEntry>(
-                shouldMerge
-                  ? mergeEntitiesById(prev, data.dayBookEntries as DayBookEntry[])
-                  : (data.dayBookEntries as DayBookEntry[]),
-                'dayBookEntries'
-              );
-              return dedupeTransactionDayBookEntries(filtered, mergedSalesList, mergedPurchasesList).cleaned;
-            });
-          }
-          if (Array.isArray(data.cashAdjustments)) {
-            setCashAdjustments(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.cashAdjustments) : data.cashAdjustments, 'cashAdjustments'));
-          }
-          if (Array.isArray(data.activityLogs)) {
-            setActivityLogs(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.activityLogs) : data.activityLogs, 'activityLogs'));
-          }
-          if (Array.isArray(data.users) && data.users.length > 0) {
-            setUsers(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.users) : data.users, 'users'));
-          }
-          if (data.smsConfig) {
-            setSmsConfig(prev => ({ ...prev, ...data.smsConfig }));
-          }
-          if (Array.isArray(data.smsLogs)) {
-            setSmsLogs(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.smsLogs) : data.smsLogs, 'smsLogs'));
-          }
-          if (Array.isArray(data.warrantyPolicies) && data.warrantyPolicies.length > 0) {
-            setWarrantyPolicies(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.warrantyPolicies) : data.warrantyPolicies, 'warrantyPolicies'));
-          }
-          if (Array.isArray(data.warrantyRecords)) {
-            setWarrantyRecords(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.warrantyRecords) : data.warrantyRecords, 'warrantyRecords'));
-          }
-          if (Array.isArray(data.warrantyClaims)) {
-            setWarrantyClaims(prev => filterByTombstone(shouldMerge ? mergeEntitiesById(prev, data.warrantyClaims) : data.warrantyClaims, 'warrantyClaims'));
-          }
-          if (Array.isArray(data.diseaseMaster) && data.diseaseMaster.length > 0) {
-            setDiseaseMaster(prev => shouldMerge ? mergeEntitiesById(prev, data.diseaseMaster) : data.diseaseMaster);
-          }
-          if (Array.isArray(data.diseaseCategories) && data.diseaseCategories.length > 0) {
-            setDiseaseCategories(prev => shouldMerge ? mergeEntitiesById(prev, data.diseaseCategories) : data.diseaseCategories);
-          }
-        }
-
-        const appliedEpoch = serverEpoch || Date.now();
-        lastServerUpdatedEpochRef.current = appliedEpoch;
+      const fetched = await fetchSnapshotWithFallback(targetUrl, 9000);
+      if (!fetched) {
+        isIncomingSyncRef.current = false;
         hasCompletedInitialServerSyncRef.current = true;
-        // After state update, we reset the incoming sync ref with a small delay to allow useEffects to run
-        setTimeout(() => {
-          isIncomingSyncRef.current = false;
-        }, 1000);
-
-        const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        setLastServerSyncTime(now);
-        try {
-          localStorage.setItem('DOKANPRO_LAST_SYNC_TIME', now);
-          localStorage.setItem('DOKANPRO_LAST_LOCAL_UPDATE_EPOCH', String(appliedEpoch));
-        } catch {}
-
-        setServerSyncStatus({
-          success: true,
-          message: language === 'bn' ? 'সার্ভার থেকে সমস্ত লাইভ ডাটা সফলভাবে ডাউনলোড ও সিঙ্ক হয়েছে।' : 'Synced successfully from server.',
-          timestamp: now,
-        });
-
         if (!quiet) {
-          showToast(language === 'bn' ? 'সার্ভার থেকে সমস্ত ডাটা সফলভাবে সিঙ্ক ও আপডেট হয়েছে!' : 'All ERP records synced and loaded from server!', 'success');
-        } else if (hasNewIncomingEntries) {
-          showToast(
-            language === 'bn'
-              ? '🔄 অন্য ডিভাইস থেকে নতুন এন্ট্রি/ডাটা সফলভাবে লাইভ সিঙ্ক হয়েছে!'
-              : '🔄 Live entries synced from other device!',
-            'info'
-          );
+          showToast(language === 'bn' ? 'সার্ভার থেকে ডাটা পুল করা যায়নি।' : 'Failed to pull data from server.', 'warning');
+        }
+        return false;
+      }
+
+      const { json, usedUrl } = fetched;
+      const hasServerPayload = Boolean(
+        json &&
+          !json.empty &&
+          (json.data || json.products || json.saleInvoices || json.purchaseInvoices || json.parties || json.companySettings || json.users || json.activityLogs)
+      );
+
+      if (hasServerPayload) {
+        const effectiveForce = forceAuthoritative || !isLoggedInRef.current;
+        applyServerSnapshot(json, { quiet, targetUrl: usedUrl, forceAuthoritative: effectiveForce });
+        if (effectiveForce) {
+          lastAuthoritativePullTimeRef.current = Date.now();
         }
         return true;
       } else {
-        // Server responded with empty/no-data snapshot (fresh setup or newly deployed empty server)
         hasCompletedInitialServerSyncRef.current = true;
         isIncomingSyncRef.current = false;
-        if (localHasRecordsRef.current) {
-          // Local browser has live business records; auto-recover server snapshot immediately
-          triggerServerPush(targetUrl, true);
+        if (isLoggedInRef.current && hasUnsyncedChangesRef.current && localHasRecordsRef.current && hasLocalPersistedSnapshotRef.current) {
+          triggerServerPush(usedUrl, true);
         }
         return true;
       }
     } catch (err: any) {
-      isPullingRef.current = false;
       isIncomingSyncRef.current = false;
-      hasCompletedInitialServerSyncRef.current = true; // Mark as attempted so user entries can now be tracked
+      hasCompletedInitialServerSyncRef.current = true;
       if (!quiet) {
         showToast(language === 'bn' ? `ডাটা পুল ব্যর্থ: ${err.message}` : `Data pull failed: ${err.message}`, 'warning');
       }
       return false;
     } finally {
       isPullingRef.current = false;
+      if (!quiet) {
+        setIsSyncingWithServer(false);
+      }
     }
+  };
+
+  // Guaranteed fresh authoritative server/cPanel pull right before login authentication on any device
+  const syncBeforeLogin = async (): Promise<UserAccount[]> => {
+    const targetUrl = getActiveApiEndpoint();
+    if (!targetUrl) return usersRef.current;
+
+    try {
+      const fetched = await fetchSnapshotWithFallback(targetUrl, 8000);
+      if (fetched) {
+        const { json, usedUrl } = fetched;
+        const hasServerPayload = Boolean(
+          json &&
+            !json.empty &&
+            (json.data || json.products || json.saleInvoices || json.purchaseInvoices || json.parties || json.companySettings || json.users || json.activityLogs)
+        );
+        if (hasServerPayload) {
+          lastAuthoritativePullTimeRef.current = Date.now();
+          return applyServerSnapshot(json, {
+            quiet: true,
+            isInitial: true,
+            forceAuthoritative: true,
+            targetUrl: usedUrl,
+          });
+        }
+      }
+    } catch {}
+    return usersRef.current;
   };
 
   // Manual Trigger Sync Now
@@ -3701,43 +4054,189 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     showToast(
       language === 'bn'
-        ? `API Endpoint সফলভাবে সংরক্ষিত হয়েছে! প্রতি ${intervalSeconds} সেকেন্ড পর পর অটো রিলোড ও সিঙ্ক সক্রিয়।`
-        : `API Endpoint saved! Auto sync active every ${intervalSeconds}s.`,
+        ? `API Endpoint সফলভাবে সংরক্ষিত হয়েছে! রিয়েল-টাইম লাইভ সিঙ্ক সক্রিয়।`
+        : `API Endpoint saved! Real-time live sync active.`,
       'success'
     );
 
-    // Initial push test
     return await triggerServerPush(trimmed);
   };
 
-  // Setup Multi-Device Real-time Listeners & Auto-Sync Engine
+  // Setup Multi-Device Real-Time WebSocket + Fallback Listeners
   useEffect(() => {
-    // 1. Initial boot pull immediately to load all data on any device
+    let isUnmounted = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let reconnectAttempt = 0;
+
+    // 1. Immediate HTTP boot pull (ensures data & users load even before WS handshake completes)
     const initTimer = setTimeout(() => {
       triggerServerPull(undefined, true);
-    }, 50);
+    }, 10);
 
-    // 2. Multi-Device Real-Time Poller (every 3.5 seconds)
+    // 2. Real-time WebSocket connection to /ws on same host/port
+    const connectWebSocket = () => {
+      if (isUnmounted) return;
+      if (typeof window === 'undefined' || !window.location.protocol.startsWith('http')) return;
+      // Only skip built-in /ws if user explicitly configured a completely separate remote external domain
+      const customEp = companySettings.apiEndpoint?.trim() || '';
+      if (customEp.startsWith('http') && !customEp.startsWith(window.location.origin)) {
+        return;
+      }
+
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${wsProto}//${window.location.host}/ws?clientId=${encodeURIComponent(clientIdRef.current)}`;
+
+      try {
+        const socket = new WebSocket(wsUrl);
+        wsRef.current = socket;
+
+        socket.onopen = () => {
+          if (isUnmounted) {
+            socket.close();
+            return;
+          }
+          reconnectAttempt = 0;
+          wsConnectedRef.current = true;
+          setIsRealtimeConnected(true);
+          try {
+            socket.send(
+              JSON.stringify({
+                type: 'erp:hello',
+                clientId: clientIdRef.current,
+                userId: isLoggedInRef.current ? currentUserRef.current?.id : undefined,
+                deviceLabel: clientDeviceInfo?.device || '',
+              })
+            );
+          } catch {}
+
+          // If this tab had offline unsynced changes, flush immediately on reconnect
+          if (hasUnsyncedChangesRef.current) {
+            setTimeout(() => {
+              triggerServerPush(undefined, true);
+            }, 80);
+          }
+        };
+
+        socket.onmessage = (event) => {
+          if (isUnmounted) return;
+          try {
+            const msg = JSON.parse(event.data);
+            if (!msg || typeof msg !== 'object') return;
+
+            if (msg.type === 'erp:init') {
+              if (!msg.empty && msg.data) {
+                applyServerSnapshot(msg.data, { quiet: true, isInitial: true, isRealTimeWs: false });
+              } else {
+                hasCompletedInitialServerSyncRef.current = true;
+              }
+              return;
+            }
+
+            if (msg.type === 'erp:sync') {
+              if (msg.sourceClientId && msg.sourceClientId === clientIdRef.current) {
+                const ackEpoch = Number(msg.lastUpdatedEpoch) || 0;
+                if (ackEpoch > lastServerUpdatedEpochRef.current) {
+                  lastServerUpdatedEpochRef.current = ackEpoch;
+                }
+                return;
+              }
+              if (msg.data) {
+                applyServerSnapshot(msg.data, { quiet: true, isRealTimeWs: true });
+              }
+              return;
+            }
+
+            if (msg.type === 'erp:ack') {
+              const ackEpoch = Number(msg.lastUpdatedEpoch) || Date.now();
+              if (ackEpoch > lastServerUpdatedEpochRef.current) {
+                lastServerUpdatedEpochRef.current = ackEpoch;
+              }
+            }
+          } catch {}
+        };
+
+        socket.onclose = () => {
+          wsConnectedRef.current = false;
+          setIsRealtimeConnected(false);
+          if (wsRef.current === socket) {
+            wsRef.current = null;
+          }
+          if (!isUnmounted) {
+            const delay = Math.min(15000, 1000 * Math.pow(2, reconnectAttempt));
+            reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
+            reconnectTimer = setTimeout(connectWebSocket, delay);
+          }
+        };
+
+        socket.onerror = () => {
+          try {
+            socket.close();
+          } catch {}
+        };
+      } catch {}
+    };
+
+    connectWebSocket();
+
+    pingTimer = setInterval(() => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        try {
+          wsRef.current.send(JSON.stringify({ type: 'erp:ping' }));
+        } catch {}
+      }
+    }, 20000);
+
+    // 3. Fallback poller (fast 2.5s when WS isn't connected e.g. cPanel PHP hosting; also retries pending offline pushes)
     const liveSyncInterval = setInterval(() => {
+      if (document.visibilityState === 'visible' && !wsConnectedRef.current) {
+        if (isLoggedInRef.current && hasUnsyncedChangesRef.current && !isPullingRef.current && Date.now() - lastPushTimeRef.current > 3000) {
+          triggerServerPush(undefined, true);
+        } else {
+          triggerServerPull(undefined, true);
+        }
+      }
+    }, 2500);
+
+    const safetySyncInterval = setInterval(() => {
       if (document.visibilityState === 'visible') {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          try {
+            wsRef.current.send(JSON.stringify({ type: 'erp:request_sync' }));
+          } catch {}
+        } else {
+          triggerServerPull(undefined, true);
+        }
+      }
+    }, 12000);
+
+    // 4. Immediate pull when user focuses tab, switches device, or regains internet
+    const handleFocus = () => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        try {
+          wsRef.current.send(JSON.stringify({ type: 'erp:request_sync' }));
+        } catch {}
+      } else {
         triggerServerPull(undefined, true);
       }
-    }, 3500);
-
-    // 3. Immediate pull when user focuses tab or switches to device
-    const handleFocus = () => {
-      triggerServerPull(undefined, true);
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        triggerServerPull(undefined, true);
+        handleFocus();
       }
+    };
+    const handleOnline = () => {
+      if (isLoggedInRef.current && hasUnsyncedChangesRef.current) {
+        triggerServerPush(undefined, true);
+      }
+      handleFocus();
     };
 
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('online', handleOnline);
 
-    // 4. Same-device cross-tab BroadcastChannel & storage sync
+    // 5. Same-device cross-tab BroadcastChannel & storage sync
     let bc: BroadcastChannel | null = null;
     try {
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
@@ -3759,32 +4258,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     window.addEventListener('storage', handleStorageChange);
 
     return () => {
+      isUnmounted = true;
       clearTimeout(initTimer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (pingTimer) clearInterval(pingTimer);
       clearInterval(liveSyncInterval);
+      clearInterval(safetySyncInterval);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('online', handleOnline);
       window.removeEventListener('storage', handleStorageChange);
       if (bc) bc.close();
+      if (wsRef.current) {
+        try {
+          wsRef.current.close();
+        } catch {}
+        wsRef.current = null;
+      }
     };
   }, []);
 
-  // Instant background Auto-Push to Server & SQL file on entries/changes
+  // Immediately pull authoritative cPanel/server data whenever a user logs in (if syncBeforeLogin didn't just complete)
   useEffect(() => {
+    if (!isLoggedIn) return;
+    if (Date.now() - lastAuthoritativePullTimeRef.current < 1200) {
+      return;
+    }
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      try {
+        wsRef.current.send(JSON.stringify({ type: 'erp:request_sync' }));
+      } catch {}
+    } else {
+      triggerServerPull(undefined, true, true);
+    }
+  }, [isLoggedIn]);
+
+  // Instant background Auto-Push to Server, WebSocket peers & SQL file on entries/changes
+  useEffect(() => {
+    if (!isLoggedInRef.current) return; // NEVER auto-push stale local cache while on LoginScreen
     if (companySettings.autoSyncEnabled === false) return;
-    if (isIncomingSyncRef.current) return; // STRICTLY IGNORE CHANGES FROM SERVER PULL
-    
-    // Only auto-push if we have completed initial sync (cleared junk) OR have explicit unsynced changes
+    if (isIncomingSyncRef.current) return; // STRICTLY IGNORE CHANGES FROM SERVER PULL / WS
+
+    // Do not auto-push until initial server hydration completes OR explicit local edit happened
     if (!hasCompletedInitialServerSyncRef.current && !hasUnsyncedChangesRef.current) {
       return;
     }
 
-    const activeUrl = companySettings.apiEndpoint || localStorage.getItem('DOKANPRO_ERP_API_ENDPOINT') || getActiveApiEndpoint();
+    const latest = latestFullStateRef.current;
+    if (latest) {
+      const { fullDigest } = computeCollectionDigests(latest);
+      if (fullDigest === lastSyncedDigestRef.current) {
+        return;
+      }
+    }
+
+    const activeUrl = getActiveApiEndpoint();
     if (!activeUrl) return;
 
-    // 400ms debounce ensures smooth typing experience while reliably auto-syncing to server
+    // 100ms debounce provides near-instant multi-device real-time sync on every entry
     const pushTimer = setTimeout(() => {
       triggerServerPush(activeUrl, true);
-    }, 400);
+    }, 100);
 
     return () => clearTimeout(pushTimer);
   }, [
@@ -11832,6 +12366,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resetToDemoData,
         formatCurrency,
         isSyncingWithServer,
+        isRealtimeConnected,
         lastServerSyncTime,
         serverSyncStatus,
         syncCountdown,
@@ -11842,6 +12377,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         triggerServerPush,
         triggerServerPull,
         triggerSyncNow,
+        syncBeforeLogin,
         saveApiEndpoint,
         downloadAdminDeletedSqlFile,
         fetchAdminDeletedArchive,

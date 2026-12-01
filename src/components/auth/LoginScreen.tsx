@@ -26,11 +26,12 @@ import {
 } from '../../utils/clientDevice';
 
 export const LoginScreen: React.FC = () => {
-  const { language, login, companySettings } = useApp();
+  const { language, login, syncBeforeLogin, companySettings } = useApp();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [deviceInfo, setDeviceInfo] = useState<ClientDeviceInfo>(() => getCachedClientDeviceInfo());
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
 
@@ -55,7 +56,7 @@ export const LoginScreen: React.FC = () => {
     }
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -64,9 +65,15 @@ export const LoginScreen: React.FC = () => {
       return;
     }
 
-    const success = login(username.trim(), password);
-    if (!success) {
-      setError(language === 'bn' ? 'ভুল পাসওয়ার্ড অথবা ইউজার আইডি!' : 'Invalid password or username!');
+    setIsLoggingIn(true);
+    try {
+      const latestUsers = await syncBeforeLogin();
+      const success = login(username.trim(), password, latestUsers);
+      if (!success) {
+        setError(language === 'bn' ? 'ভুল পাসওয়ার্ড অথবা ইউজার আইডি!' : 'Invalid password or username!');
+      }
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
@@ -220,10 +227,20 @@ export const LoginScreen: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer mt-2"
+            disabled={isLoggingIn}
+            className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-70 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer mt-2"
           >
-            <span>{language === 'bn' ? 'লগইন করুন' : 'Log In to Dashboard'}</span>
-            <ArrowRight className="w-4 h-4" />
+            {isLoggingIn ? (
+              <>
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                <span>{language === 'bn' ? 'ডাটা সিঙ্ক ও লগইন হচ্ছে...' : 'Syncing & Logging In...'}</span>
+              </>
+            ) : (
+              <>
+                <span>{language === 'bn' ? 'লগইন করুন' : 'Log In to Dashboard'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
           </button>
 
         </form>
