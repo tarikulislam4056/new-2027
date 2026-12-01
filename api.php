@@ -229,7 +229,17 @@ function load_best_snapshot($pdo, $storageDir, $externalStorageDir, $rootDir) {
     return ['source' => $candidates[0]['source'], 'data' => $candidates[0]['data']];
 }
 
-function save_snapshot_everywhere($jsonStr, $storageDir, $backupsDir, $externalStorageDir, $rootDir, $isResetWipe = false) {
+function save_snapshot_everywhere($pdo, $jsonStr, $storageDir, $backupsDir, $externalStorageDir, $rootDir, $epoch, $isResetWipe = false) {
+    // 0. Save into MySQL erp_state_store table for bulletproof cross-device multi-server persistence
+    if ($pdo) {
+        try {
+            $stmt = $pdo->prepare("INSERT INTO `erp_state_store` (`store_key`, `state_json`, `last_updated_epoch`) VALUES ('main', ?, ?) ON DUPLICATE KEY UPDATE `state_json` = VALUES(`state_json`), `last_updated_epoch` = VALUES(`last_updated_epoch`)");
+            $stmt->execute([$jsonStr, (int)$epoch]);
+        } catch (Exception $e) {
+            // Ignore DB write exception if table locked
+        }
+    }
+
     // 1. Primary protected storage
     $primarySnapshot = $storageDir . '/erp_data_snapshot.json';
     @file_put_contents($primarySnapshot, $jsonStr, LOCK_EX);
@@ -506,7 +516,7 @@ switch ($action) {
 
             // 1. Save merged state snapshot across all persistent locations
             $jsonStr = json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-            save_snapshot_everywhere($jsonStr, $storageDir, $backupsDir, $externalStorageDir, __DIR__, $isResetWipe);
+            save_snapshot_everywhere($pdo, $jsonStr, $storageDir, $backupsDir, $externalStorageDir, __DIR__, (int)($input['lastUpdatedEpoch'] ?? now_epoch_ms()), $isResetWipe);
 
             // 2. Auto-generate comprehensive database.sql on server
             $sqlContent = "-- =========================================================================\n";
