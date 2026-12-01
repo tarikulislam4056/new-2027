@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../i18n/translations';
 import { Product, CartItem, PaymentMethod, UnitType, InstallmentFrequency, InstallmentSchedule, Quotation, SaleInvoice, DEFAULT_PRODUCT_UNITS } from '../../types';
 import { CameraBarcodeScannerModal } from '../common/CameraBarcodeScannerModal';
+import { AnchoredDropdownPortal } from '../common/AnchoredDropdownPortal';
 import confetti from 'canvas-confetti';
 import { isExpiredDate, getLocalDateString, normalizeDateToISO } from '../../utils/dateUtils';
 import {
@@ -254,11 +255,13 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
 
   // Autocomplete state for item row
   const [activeItemRowSearch, setActiveItemRowSearch] = useState<string | null>(null);
+  const [activeItemAnchorEl, setActiveItemAnchorEl] = useState<HTMLElement | null>(null);
   const [itemSearchQuery, setItemSearchQuery] = useState('');
 
   // Top Quick Item Search Bar State
   const [topProductSearchQuery, setTopProductSearchQuery] = useState('');
   const [showTopProductDropdown, setShowTopProductDropdown] = useState(false);
+  const topSearchAnchorRef = useRef<HTMLDivElement | null>(null);
   const [selectedTopCategory, setSelectedTopCategory] = useState<string>('ALL');
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -712,6 +715,7 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
         'error'
       );
       setActiveItemRowSearch(null);
+      setActiveItemAnchorEl(null);
       setItemSearchQuery('');
       return;
     }
@@ -778,6 +782,7 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
     });
 
     setActiveItemRowSearch(null);
+    setActiveItemAnchorEl(null);
     setItemSearchQuery('');
   };
 
@@ -1919,7 +1924,7 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
             
             {/* Instant Product Search Bar */}
             <div className="relative flex-1">
-              <div className="relative flex items-center">
+              <div ref={topSearchAnchorRef} className="relative flex items-center">
                 <Search className="w-4 h-4 text-indigo-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1951,8 +1956,14 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
               </div>
 
               {/* Instant Dropdown Suggestions */}
-              {showTopProductDropdown && (
-                <div className="absolute left-0 top-full mt-1.5 w-full bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-indigo-200 dark:border-slate-700 py-1.5 z-50 max-h-72 overflow-y-auto">
+              <AnchoredDropdownPortal
+                isOpen={showTopProductDropdown}
+                anchorEl={topSearchAnchorRef.current}
+                onClose={() => setShowTopProductDropdown(false)}
+                matchAnchorWidth
+                preferredHeight={300}
+                className="border-indigo-200"
+              >
                   <div className="px-3 py-1.5 flex items-center justify-between border-b border-slate-100 dark:border-slate-700 text-slate-400 text-[10px] font-bold uppercase">
                     <span>
                       {language === 'bn' ? 'পণ্য নির্বাচন করুন (ক্লিক করলেই যুক্ত হবে)' : 'Select Product (Click to Add)'} ({filteredTopProducts.length})
@@ -2058,8 +2069,7 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
                       );
                     })
                   )}
-                </div>
-              )}
+              </AnchoredDropdownPortal>
             </div>
 
             {/* Quick Action Buttons */}
@@ -2179,11 +2189,13 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
                             value={row.name || (activeItemRowSearch === row.id ? itemSearchQuery : '')}
                             onChange={e => {
                               setActiveItemRowSearch(row.id);
+                              setActiveItemAnchorEl(e.currentTarget);
                               setItemSearchQuery(e.target.value);
                               handleItemChange(row.id, 'name', e.target.value);
                             }}
-                            onFocus={() => {
+                            onFocus={e => {
                               setActiveItemRowSearch(row.id);
+                              setActiveItemAnchorEl(e.currentTarget);
                               setItemSearchQuery(row.name);
                             }}
                             placeholder="Search product / Scan Product Code"
@@ -2291,101 +2303,122 @@ export const PosSaleView: React.FC<PosSaleViewProps> = ({
                           return null;
                         })()}
 
-                        {/* Product Autocomplete Dropdown */}
-                        {activeItemRowSearch === row.id && (
-                          <div className="absolute left-3 top-full mt-1 w-80 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-[#DCD6FE] dark:border-slate-700 py-1.5 z-50 max-h-56 overflow-y-auto">
-                            <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
-                              <span>Select Product</span>
-                              <button
-                                type="button"
-                                onClick={() => setActiveItemRowSearch(null)}
-                                className="text-slate-400 hover:text-slate-600"
-                              >
-                                ✕
-                              </button>
-                            </div>
+                        {/* Product Autocomplete Dropdown (Portal - never clipped by table overflow) */}
+                        <AnchoredDropdownPortal
+                          isOpen={activeItemRowSearch === row.id}
+                          anchorEl={activeItemAnchorEl}
+                          onClose={() => {
+                            setActiveItemRowSearch(null);
+                            setActiveItemAnchorEl(null);
+                          }}
+                          minWidth={340}
+                          maxWidth={460}
+                          preferredHeight={270}
+                        >
+                          <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center sticky top-0 bg-white dark:bg-slate-800 z-10">
+                            <span>Select Product</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveItemRowSearch(null);
+                                setActiveItemAnchorEl(null);
+                              }}
+                              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
 
-                            {products
-                              .filter(p => {
-                                if (!itemSearchQuery) return true;
-                                const q = itemSearchQuery.toLowerCase();
-                                return (
-                                  p.name.toLowerCase().includes(q) ||
-                                  (p.nameBn && p.nameBn.toLowerCase().includes(q)) ||
-                                  p.barcode.toLowerCase().includes(q) ||
-                                  p.sku.toLowerCase().includes(q) ||
-                                  (isPharmacyMode && p.generic && p.generic.toLowerCase().includes(q)) ||
-                                  (p.manufacturer && p.manufacturer.toLowerCase().includes(q)) ||
-                                  (p.categoryName && p.categoryName.toLowerCase().includes(q))
-                                );
-                              })
-                              .map(prod => {
-                                const expired = isProductExpired(prod);
-                                const batchSummary = getProductBatchStockSummary(prod);
-                                return (
-                                  <div
-                                    key={prod.id}
-                                    onClick={() => handleSelectProductForRow(row.id, prod)}
-                                    className={`px-3 py-2 cursor-pointer flex items-center justify-between border-b border-slate-50 dark:border-slate-700/50 transition-colors ${
-                                      expired
-                                        ? 'bg-rose-50/80 dark:bg-rose-950/40 hover:bg-rose-100'
-                                        : 'hover:bg-purple-50 dark:hover:bg-slate-700'
-                                    }`}
-                                  >
-                                    <div>
-                                      <div className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
-                                        <span>{prod.name}</span>
-                                  {isPharmacyMode && prod.strength && <span className="text-slate-500 text-[10px] font-normal">| {prod.strength}</span>}
-                                  {prod.manufacturer && <span className="text-slate-500 text-[10px] font-normal">| {prod.manufacturer}</span>}
-                                        {expired && (
-                                          <span className="px-1.5 py-0.2 bg-rose-600 text-white font-mono text-[9px] font-bold rounded">
-                                            🔴 {language === 'bn' ? 'মেয়াদ শেষ (বিক্রয় নিষিদ্ধ)' : 'Expired'}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5 flex-wrap">
-                                        <span>
-                                          Stock: {formatStockWithUnit(prod.stock, prod)}
-                                          {batchSummary.hasBatches && (
-                                            <span className="ml-1 text-[9px]">
-                                              (সচল: <strong className="text-emerald-600 dark:text-emerald-400">{batchSummary.validStock}</strong>
-                                              {batchSummary.expiredStock > 0 && (
-                                                <>, মেয়াদ শেষ: <strong className="text-rose-600 dark:text-rose-400">{batchSummary.expiredStock}</strong></>
-                                              )})
-                                            </span>
-                                          )}
-                                        </span>
-                                        <span>| SKU: {prod.sku}</span>
-                                        {prod.categoryName && <span>| Cat: <span className="text-purple-500 font-bold">{prod.categoryName}</span></span>}
-                                        {prod.manufacturer && <span>| Brand: <span className="text-slate-600 dark:text-slate-300">{prod.manufacturer}</span></span>}
-                                        {isPharmacyMode && prod.generic && <span>| Generic: <span className="text-slate-500 italic">{prod.generic}</span></span>}
-                                        {prod.expDate && (
-                                          <span className={expired ? 'text-rose-600 font-bold' : ''}>
-                                            | Exp: {prod.expDate}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                    <div className="text-right">
-                                      <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                                        ৳{prod.salesPrice}/{prod.unit}
-                                      </div>
-                                      {hasDualUnit(prod) && prod.purchaseUnit && (
-                                        <div className="text-[9px] font-mono text-slate-400">
-                                          ৳{formatCleanNumber(prod.salesPrice * getUnitMultiplier(prod, prod.purchaseUnit))}/{prod.purchaseUnit}
-                                        </div>
-                                      )}
+                          {(() => {
+                            const matchedProducts = products.filter(p => {
+                              if (!itemSearchQuery) return true;
+                              const q = itemSearchQuery.toLowerCase();
+                              return (
+                                p.name.toLowerCase().includes(q) ||
+                                (p.nameBn && p.nameBn.toLowerCase().includes(q)) ||
+                                p.barcode.toLowerCase().includes(q) ||
+                                p.sku.toLowerCase().includes(q) ||
+                                (isPharmacyMode && p.generic && p.generic.toLowerCase().includes(q)) ||
+                                (p.manufacturer && p.manufacturer.toLowerCase().includes(q)) ||
+                                (p.categoryName && p.categoryName.toLowerCase().includes(q))
+                              );
+                            });
+
+                            if (matchedProducts.length === 0) {
+                              return (
+                                <div className="px-3 py-4 text-center text-xs text-slate-400">
+                                  {language === 'bn' ? 'কোনো পণ্য পাওয়া যায়নি' : 'No products found'}
+                                </div>
+                              );
+                            }
+
+                            return matchedProducts.map(prod => {
+                              const expired = isProductExpired(prod);
+                              const batchSummary = getProductBatchStockSummary(prod);
+                              return (
+                                <div
+                                  key={prod.id}
+                                  onClick={() => handleSelectProductForRow(row.id, prod)}
+                                  className={`px-3 py-2 cursor-pointer flex items-center justify-between border-b border-slate-50 dark:border-slate-700/50 transition-colors ${
+                                    expired
+                                      ? 'bg-rose-50/80 dark:bg-rose-950/40 hover:bg-rose-100'
+                                      : 'hover:bg-purple-50 dark:hover:bg-slate-700'
+                                  }`}
+                                >
+                                  <div>
+                                    <div className="font-bold text-xs text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                      <span>{prod.name}</span>
+                                      {isPharmacyMode && prod.strength && <span className="text-slate-500 text-[10px] font-normal">| {prod.strength}</span>}
+                                      {prod.manufacturer && <span className="text-slate-500 text-[10px] font-normal">| {prod.manufacturer}</span>}
                                       {expired && (
-                                        <div className="text-[9px] text-rose-600 font-bold">
-                                          {language === 'bn' ? 'নিষিদ্ধ' : 'Blocked'}
-                                        </div>
+                                        <span className="px-1.5 py-0.2 bg-rose-600 text-white font-mono text-[9px] font-bold rounded">
+                                          🔴 {language === 'bn' ? 'মেয়াদ শেষ (বিক্রয় নিষিদ্ধ)' : 'Expired'}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5 flex-wrap">
+                                      <span>
+                                        Stock: {formatStockWithUnit(prod.stock, prod)}
+                                        {batchSummary.hasBatches && (
+                                          <span className="ml-1 text-[9px]">
+                                            (সচল: <strong className="text-emerald-600 dark:text-emerald-400">{batchSummary.validStock}</strong>
+                                            {batchSummary.expiredStock > 0 && (
+                                              <>, মেয়াদ শেষ: <strong className="text-rose-600 dark:text-rose-400">{batchSummary.expiredStock}</strong></>
+                                            )})
+                                          </span>
+                                        )}
+                                      </span>
+                                      <span>| SKU: {prod.sku}</span>
+                                      {prod.categoryName && <span>| Cat: <span className="text-purple-500 font-bold">{prod.categoryName}</span></span>}
+                                      {prod.manufacturer && <span>| Brand: <span className="text-slate-600 dark:text-slate-300">{prod.manufacturer}</span></span>}
+                                      {isPharmacyMode && prod.generic && <span>| Generic: <span className="text-slate-500 italic">{prod.generic}</span></span>}
+                                      {prod.expDate && (
+                                        <span className={expired ? 'text-rose-600 font-bold' : ''}>
+                                          | Exp: {prod.expDate}
+                                        </span>
                                       )}
                                     </div>
                                   </div>
-                                );
-                              })}
-                          </div>
-                        )}
+                                  <div className="text-right shrink-0 pl-2">
+                                    <div className="font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
+                                      ৳{prod.salesPrice}/{prod.unit}
+                                    </div>
+                                    {hasDualUnit(prod) && prod.purchaseUnit && (
+                                      <div className="text-[9px] font-mono text-slate-400">
+                                        ৳{formatCleanNumber(prod.salesPrice * getUnitMultiplier(prod, prod.purchaseUnit))}/{prod.purchaseUnit}
+                                      </div>
+                                    )}
+                                    {expired && (
+                                      <div className="text-[9px] text-rose-600 font-bold">
+                                        {language === 'bn' ? 'নিষিদ্ধ' : 'Blocked'}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            });
+                          })()}
+                        </AnchoredDropdownPortal>
                       </td>
 
                       {/* Quantity */}

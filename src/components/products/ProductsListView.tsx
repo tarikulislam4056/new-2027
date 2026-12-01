@@ -64,6 +64,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
     categories,
     formatCurrency,
     deleteProduct,
+    deleteProductsBulk,
     updateProduct,
     deleteAllProducts,
     expiredReturnLogs,
@@ -118,10 +119,26 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState<boolean>(false);
   const [itemsPerPage, setItemsPerPage] = useState<number | 'ALL'>('ALL');
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [confirmDeleteMode, setConfirmDeleteMode] = useState<
+    | { type: 'single'; product: Product }
+    | { type: 'bulk'; products: Product[] }
+    | { type: 'all' }
+    | null
+  >(null);
 
   useEffect(() => {
     setCurrentPage(1);
   }, [search, selectedCategory, selectedGeneric, selectedManufacturer, stockStatusFilter, startDate, endDate, activeTab, expirySubFilter, dateFilterTarget]);
+
+  // Remove stale IDs from selection if products list changes
+  useEffect(() => {
+    const existingIds = new Set(products.map(p => p.id));
+    setSelectedProductIds(prev => {
+      const next = prev.filter(id => existingIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [products]);
 
 
 
@@ -463,14 +480,72 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
   const hasDeletePermission = canUserDelete(currentUser, 'product');
   const hasEditPermission = canUserEdit(currentUser, 'product');
 
+  const selectedIdSet = useMemo(() => new Set(selectedProductIds), [selectedProductIds]);
+  const selectedProductsList = useMemo(
+    () => products.filter(p => selectedIdSet.has(p.id)),
+    [products, selectedIdSet]
+  );
+  const visibleProductIds = useMemo(() => paginatedProducts.map(p => p.id), [paginatedProducts]);
+  const allVisibleSelected =
+    visibleProductIds.length > 0 && visibleProductIds.every(id => selectedIdSet.has(id));
+  const someVisibleSelected =
+    visibleProductIds.some(id => selectedIdSet.has(id)) && !allVisibleSelected;
+
+  const toggleProductSelection = (productId: string) => {
+    setSelectedProductIds(prev =>
+      prev.includes(productId) ? prev.filter(id => id !== productId) : [...prev, productId]
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (visibleProductIds.length === 0) return;
+    if (allVisibleSelected) {
+      const visibleSet = new Set(visibleProductIds);
+      setSelectedProductIds(prev => prev.filter(id => !visibleSet.has(id)));
+    } else {
+      setSelectedProductIds(prev => Array.from(new Set([...prev, ...visibleProductIds])));
+    }
+  };
+
+  const selectAllFilteredProducts = () => {
+    setSelectedProductIds(Array.from(new Set(filteredProducts.map(p => p.id))));
+  };
+
   const handleDelete = (p: Product) => {
     if (!hasDeletePermission) {
       showToast(language === 'bn' ? 'আপনার পণ্য ডিলিট করার পারমিশন নেই' : 'You do not have permission to delete products', 'error');
       return;
     }
-    if (confirm(language === 'bn' ? `আপনি কি নিশ্চিত যে "${p.name}" পণ্যটি মুছে ফেলতে চান?` : `Are you sure you want to delete product "${p.name}"?`)) {
-      deleteProduct(p.id);
+    setConfirmDeleteMode({ type: 'single', product: p });
+  };
+
+  const handleBulkDeleteRequest = () => {
+    if (!hasDeletePermission) {
+      showToast(language === 'bn' ? 'আপনার পণ্য ডিলিট করার পারমিশন নেই' : 'You do not have permission to delete products', 'error');
+      return;
     }
+    if (selectedProductsList.length === 0) {
+      showToast(language === 'bn' ? 'ডিলিট করার জন্য আগে পণ্য সিলেক্ট করুন।' : 'Please select products to delete first.', 'warning');
+      return;
+    }
+    setConfirmDeleteMode({ type: 'bulk', products: selectedProductsList });
+  };
+
+  const handleExecuteConfirmedDelete = () => {
+    if (!confirmDeleteMode) return;
+    if (confirmDeleteMode.type === 'single') {
+      const targetId = confirmDeleteMode.product.id;
+      deleteProduct(targetId);
+      setSelectedProductIds(prev => prev.filter(id => id !== targetId));
+    } else if (confirmDeleteMode.type === 'bulk') {
+      const ids = confirmDeleteMode.products.map(p => p.id);
+      deleteProductsBulk(ids);
+      setSelectedProductIds([]);
+    } else if (confirmDeleteMode.type === 'all') {
+      deleteAllProducts();
+      setSelectedProductIds([]);
+    }
+    setConfirmDeleteMode(null);
   };
 
   // Print Stock List / Valuation Report
@@ -695,19 +770,14 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
               onClick={() => {
                 if (currentUser?.role !== 'ADMIN') {
                   showToast(
-                    language === 'bn' 
-                      ? 'শুধুমাত্র অ্যাডমিন (ADMIN) সমস্ত পণ্য মুছে ফেলার অনুমতি রাখেন!' 
-                      : 'Only ADMIN users are authorized to clear all products!', 
+                    language === 'bn'
+                      ? 'শুধুমাত্র অ্যাডমিন (ADMIN) সমস্ত পণ্য মুছে ফেলার অনুমতি রাখেন!'
+                      : 'Only ADMIN users are authorized to clear all products!',
                     'error'
                   );
                   return;
                 }
-                const promptMsg = language === 'bn' 
-                  ? `[অ্যাডমিন নিশ্চিতকরণ] আপনি কি নিশ্চিত যে ইনভেন্টরির সকল (${products.length}টি) পণ্য সম্পূর্ণ মুছে ফেলতে চান? এটি মুছে ফেললে ডাটাবেজ সম্পূর্ণ ফাঁকা (Fresh) হয়ে যাবে।`
-                  : `[Admin Confirmation] Are you sure you want to clear all ${products.length} products from inventory? This will make the product list completely empty.`;
-                if (window.confirm(promptMsg)) {
-                  deleteAllProducts();
-                }
+                setConfirmDeleteMode({ type: 'all' });
               }}
               className="px-3 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-colors"
               title={language === 'bn' ? 'শুধুমাত্র অ্যাডমিন: সকল পণ্য মুছে ফাঁকা করুন' : 'Admin Only: Clear all products'}
@@ -1600,6 +1670,61 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
         </div>
       ) : (
       /* 6. Products Table or Logs Table */
+      <div className="space-y-3">
+        {/* Bulk Selection Floating Action Bar */}
+        {hasDeletePermission &&
+          activeTab !== 'return-logs' &&
+          activeTab !== 'write-off-logs' &&
+          activeTab !== 'replace-logs' &&
+          selectedProductsList.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl shadow-xs text-xs">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold font-mono">
+                  {selectedProductsList.length}
+                </span>
+                <span className="font-bold text-rose-900 dark:text-rose-200">
+                  {language === 'bn'
+                    ? `${selectedProductsList.length}টি পণ্য সিলেক্ট করা হয়েছে`
+                    : `${selectedProductsList.length} product(s) selected`}
+                </span>
+                {filteredProducts.length > selectedProductsList.length && (
+                  <button
+                    type="button"
+                    onClick={selectAllFilteredProducts}
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer transition-colors"
+                  >
+                    {language === 'bn'
+                      ? `ফিল্টারকৃত সবগুলো সিলেক্ট করুন (${filteredProducts.length}টি)`
+                      : `Select all filtered (${filteredProducts.length})`}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedProductIds([])}
+                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer transition-colors flex items-center gap-1"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{language === 'bn' ? 'সিলেকশন বাতিল' : 'Clear Selection'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBulkDeleteRequest}
+                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>
+                    {language === 'bn'
+                      ? `নির্বাচিত পণ্য ডিলিট করুন (${selectedProductsList.length})`
+                      : `Delete Selected (${selectedProductsList.length})`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
       <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           {activeTab === 'return-logs' || activeTab === 'write-off-logs' || activeTab === 'replace-logs' ? (
@@ -1702,227 +1827,195 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
               </tbody>
             </table>
           ) : (
-            <table className="min-w-full text-left text-xs divide-y divide-zinc-200 dark:divide-zinc-800">
-              <thead className="bg-zinc-50 dark:bg-zinc-850 text-zinc-600 dark:text-zinc-300 font-bold border-b border-zinc-200 dark:border-zinc-800">
-                <tr>
-                  <th className="py-3 px-3 w-12 whitespace-nowrap text-center font-mono">#</th>
-                  <th className="py-3 px-3 min-w-[170px] whitespace-nowrap">{language === 'bn' ? 'পণ্যের নাম' : 'Product Name'}</th>
-                  <th className="py-3 px-3 min-w-[105px] whitespace-nowrap font-mono">{language === 'bn' ? 'যোগের তারিখ' : 'Added Date'}</th>
-                  {isPharmacyMode && <th className="py-3 px-3 min-w-[110px] whitespace-nowrap">{language === 'bn' ? 'জেনেরিক' : 'Generic'}</th>}
-                  <th className="py-3 px-3 min-w-[130px] whitespace-nowrap">{language === 'bn' ? 'ব্র্যান্ড / কোম্পানি' : 'Brand / Company'}</th>
-                  {isPharmacyMode && <th className="py-3 px-3 min-w-[85px] whitespace-nowrap text-center font-mono">{language === 'bn' ? 'স্ট্রেংথ' : 'Strength'}</th>}
-                  {isPharmacyMode && <th className="py-3 px-3 min-w-[95px] whitespace-nowrap">{language === 'bn' ? 'ডোজ' : 'Dosage'}</th>}
-                  <th className="py-3 px-3 min-w-[110px] whitespace-nowrap">{language === 'bn' ? 'ক্যাটাগরি' : 'Category'}</th>
-                  <th className="py-3 px-3 min-w-[75px] whitespace-nowrap text-center font-mono">{language === 'bn' ? 'র‍্যাক' : 'Rack'}</th>
-                  <th className="py-3 px-3 min-w-[110px] whitespace-nowrap font-mono">{language === 'bn' ? 'বারকোড' : 'Barcode'}</th>
-                  <th className="py-3 px-3 min-w-[95px] whitespace-nowrap font-mono">{language === 'bn' ? 'ব্যাচ নং' : 'Batch No'}</th>
-                  <th className="py-3 px-3 min-w-[105px] whitespace-nowrap font-mono">{language === 'bn' ? 'মেয়াদ তারিখ' : 'Exp. Date'}</th>
-                  <th className="py-3 px-3 min-w-[90px] whitespace-nowrap text-right font-mono">{language === 'bn' ? 'ক্রয় দর' : 'Cost'}</th>
-                  <th className="py-3 px-3 min-w-[90px] whitespace-nowrap text-right font-mono">{language === 'bn' ? 'বিক্রয় দর' : 'Sales'}</th>
-                  <th className="py-3 px-3 min-w-[95px] whitespace-nowrap text-center font-mono">{language === 'bn' ? 'স্টক' : 'Stock'}</th>
-                  <th className="py-3 px-3 min-w-[110px] whitespace-nowrap text-right font-mono">{language === 'bn' ? 'মোট মজুদ মান' : 'Total Asset'}</th>
-                  <th className="py-3 px-3 min-w-[140px] whitespace-nowrap text-center">{language === 'bn' ? 'অ্যাকশন' : 'Actions'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <>
+              {/* Mobile & High-Zoom Responsive Card View (< 1024px) */}
+              <div className="lg:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
                 {filteredProducts.length === 0 ? (
-                  <tr>
-                    <td colSpan={isPharmacyMode ? 17 : 14} className="py-12 text-center text-zinc-400">
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <span>
-                          {language === 'bn' ? 'নির্বাচিত ফিল্টারে কোনো পণ্য পাওয়া যায়নি।' : 'No products found for the selected filters.'}
-                        </span>
-                        {products.length > 0 && (isAnyFilterActive || activeTab !== 'all') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              resetAllFilters();
-                              setActiveTab('all');
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer transition-colors"
-                          >
-                            {language === 'bn'
-                              ? `ফিল্টার রিসেট করে সকল (${products.length}টি) পণ্য দেখান`
-                              : `Reset Filters & Show All (${products.length}) Products`}
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                  <div className="py-12 px-4 text-center text-zinc-400 text-xs">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <span>
+                        {language === 'bn' ? 'নির্বাচিত ফিল্টারে কোনো পণ্য পাওয়া যায়নি।' : 'No products found for the selected filters.'}
+                      </span>
+                      {products.length > 0 && (isAnyFilterActive || activeTab !== 'all') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetAllFilters();
+                            setActiveTab('all');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          {language === 'bn'
+                            ? `ফিল্টার রিসেট করে সকল (${products.length}টি) পণ্য দেখান`
+                            : `Reset Filters & Show All (${products.length}) Products`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 ) : (
-                  paginatedProducts.map((p, idx) => {
-                    const actualPage = Math.min(currentPage, totalPages);
-                    const rowNumber = (itemsPerPage === 'ALL' ? 0 : (actualPage - 1) * Number(itemsPerPage)) + idx + 1;
-                    const marginPct =
-                      p.salesPrice > 0
-                        ? (((p.salesPrice - p.purchasePrice) / p.salesPrice) * 100).toFixed(1)
-                        : '0';
-                    const isLow = Number(p.stock || 0) <= Number(p.reorderLevel ?? 0);
-                    const summary = productExpirySummaries.get(p.id) || getProductExpirySummary(p, 30);
-                    const itemExpired = summary.hasExpired;
-                    const itemExpiringSoon = summary.hasExpiringSoon;
-                    const itemFresh = summary.hasFresh;
-                    const lineValuation = Number(p.stock || 0) * Number(p.purchasePrice || 0);
-                    const resolvedCategory = resolveProductCategoryName(p, categories);
-                    const combinedBatchNo = Array.from(
-                      new Set([
-                        ...(p.batchNumber && String(p.batchNumber).trim() ? [String(p.batchNumber).trim()] : []),
-                        ...((p.batches || [])
-                          .map(b => (b?.batchNumber ? String(b.batchNumber).trim() : ''))
-                          .filter(Boolean)),
-                      ])
-                    ).join(', ');
+                  <>
+                    {hasDeletePermission && (
+                      <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-850 flex items-center justify-between text-xs border-b border-zinc-200 dark:border-zinc-800">
+                        <label className="flex items-center gap-2 font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            ref={el => {
+                              if (el) el.indeterminate = someVisibleSelected;
+                            }}
+                            onChange={toggleSelectAllVisible}
+                            className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600"
+                          />
+                          <span>{language === 'bn' ? 'সবগুলো সিলেক্ট করুন' : 'Select All Visible'}</span>
+                        </label>
+                        <span className="text-[11px] font-mono text-zinc-400">{paginatedProducts.length} items</span>
+                      </div>
+                    )}
+                    {paginatedProducts.map((p, idx) => {
+                      const actualPage = Math.min(currentPage, totalPages);
+                      const rowNumber = (itemsPerPage === 'ALL' ? 0 : (actualPage - 1) * Number(itemsPerPage)) + idx + 1;
+                      const isLow = Number(p.stock || 0) <= Number(p.reorderLevel ?? 0);
+                      const summary = productExpirySummaries.get(p.id) || getProductExpirySummary(p, 30);
+                      const itemExpired = summary.hasExpired;
+                      const itemExpiringSoon = summary.hasExpiringSoon;
+                      const lineValuation = Number(p.stock || 0) * Number(p.purchasePrice || 0);
+                      const resolvedCategory = resolveProductCategoryName(p, categories);
+                      const combinedBatchNo = Array.from(
+                        new Set([
+                          ...(p.batchNumber && String(p.batchNumber).trim() ? [String(p.batchNumber).trim()] : []),
+                          ...((p.batches || [])
+                            .map(b => (b?.batchNumber ? String(b.batchNumber).trim() : ''))
+                            .filter(Boolean)),
+                        ])
+                      ).join(', ');
+                      const isSelected = selectedIdSet.has(p.id);
 
-                    return (
-                      <tr
-                        key={p.id}
-                        className={`hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors ${
-                          itemExpired
-                            ? 'bg-rose-50/40 dark:bg-rose-950/20'
-                            : itemExpiringSoon
-                            ? 'bg-amber-50/30 dark:bg-amber-950/10'
-                            : ''
-                        }`}
-                      >
-                        {/* 0. Serial Number */}
-                        <td className="py-3 px-3 whitespace-nowrap text-center font-mono text-[11px] font-semibold text-zinc-400">
-                          {rowNumber}
-                        </td>
-
-                        {/* 1. Item Name and SKU */}
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="flex items-center gap-2.5">
-                            {p.imageUrl || p.image ? (
-                              <img src={p.imageUrl || p.image} alt="" className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0" />
-                            ) : (
-                              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 shrink-0 border border-slate-200 dark:border-slate-700">
-                                <Package className="w-4 h-4" />
+                      return (
+                        <div
+                          key={p.id}
+                          className={`p-3 space-y-2.5 text-xs ${
+                            isSelected
+                              ? 'bg-rose-50/60 dark:bg-rose-950/25'
+                              : itemExpired
+                              ? 'bg-rose-50/40 dark:bg-rose-950/20'
+                              : itemExpiringSoon
+                              ? 'bg-amber-50/30 dark:bg-amber-950/10'
+                              : ''
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2 min-w-0 flex-1">
+                              {hasDeletePermission && (
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => toggleProductSelection(p.id)}
+                                  aria-label={`Select ${p.name}`}
+                                  className="mt-1 w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 shrink-0"
+                                />
+                              )}
+                              {p.imageUrl || p.image ? (
+                                <img src={p.imageUrl || p.image} alt="" className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0" />
+                              ) : (
+                                <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 shrink-0 border border-slate-200 dark:border-slate-700">
+                                  <Package className="w-4 h-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="font-bold text-zinc-900 dark:text-white break-words">
+                                  <span className="font-mono text-[10px] text-zinc-400 mr-1.5">#{rowNumber}</span>
+                                  {p.name}
+                                </div>
+                                {p.nameBn && <div className="text-[11px] text-zinc-500 break-words">{p.nameBn}</div>}
+                                <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-zinc-400 font-mono mt-0.5">
+                                  {p.sku && <span className="break-all">SKU: {p.sku}</span>}
+                                  {isPharmacyMode && (p.generic || p.strength || p.dosageForm) && (
+                                    <span className="text-blue-600 dark:text-blue-400 break-words">
+                                      {[p.generic, p.strength, p.dosageForm].filter(Boolean).join(' • ')}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                            )}
+                            </div>
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full font-mono font-bold text-[11px] shrink-0 ${
+                                p.stock <= 0
+                                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                  : isLow
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 animate-pulse'
+                                  : 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                              }`}
+                            >
+                              {formatCleanNumber(Number(p.stock || 0))} {p.unit || 'Pcs'}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-zinc-50/80 dark:bg-zinc-800/50 p-2.5 rounded-lg text-[11px]">
                             <div>
-                              <div className="font-bold text-zinc-900 dark:text-white">
-                                <span>{p.name}</span>
+                              <span className="text-zinc-400 text-[10px] block">Added Date</span>
+                              <div className="font-mono text-zinc-700 dark:text-zinc-300">{p.createdAt ? p.createdAt.substring(0, 10) : '—'}</div>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Brand / Company</span>
+                              <div className="font-medium text-zinc-800 dark:text-zinc-200 break-words">{p.manufacturer || '—'}</div>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Category</span>
+                              <div className="font-medium text-zinc-800 dark:text-zinc-200 break-words">{resolvedCategory || '—'}</div>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Rack</span>
+                              <div className="font-mono text-zinc-700 dark:text-zinc-300 break-words">{p.rackLocation || '—'}</div>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Barcode</span>
+                              <div className="font-mono text-zinc-700 dark:text-zinc-300 break-all">{p.barcode || '—'}</div>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Batch No</span>
+                              <div className="font-mono text-zinc-700 dark:text-zinc-300 break-words">{combinedBatchNo || '—'}</div>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Exp. Date</span>
+                              <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
+                                itemExpired
+                                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                  : itemExpiringSoon
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                  : 'text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800'
+                              }`}>
+                                {summary.formattedDisplayDate || p.expDate || '—'}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Cost / Sales</span>
+                              <div className="font-mono text-zinc-600 dark:text-zinc-300">
+                                Cost: {formatCurrency(p.purchasePrice)}
                               </div>
-                              {p.sku && <div className="text-[10px] text-zinc-400 font-mono">SKU: {p.sku}</div>}
-                              {p.nameBn && <div className="text-[10px] text-zinc-500">{p.nameBn}</div>}
+                              <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                Sales: {formatCurrency(p.salesPrice)}
+                              </div>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400 text-[10px] block">Total Asset</span>
+                              <div className="font-mono font-bold text-zinc-900 dark:text-white">
+                                {formatCurrency(lineValuation)}
+                              </div>
+                              {hasDualUnit(p) && (
+                                <div className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400">
+                                  {formatCartonBreakdown(p.stock, p) ||
+                                    `1 ${p.purchaseUnit} = ${formatCleanNumber(p.unitConversion || 1)} ${p.unit}`}
+                                </div>
+                              )}
                             </div>
                           </div>
-                        </td>
 
-                        {/* 2. Created / Added Date */}
-                        <td className="py-3 px-3 whitespace-nowrap font-mono text-zinc-600 dark:text-zinc-400">
-                          {p.createdAt ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded font-mono">
-                              {p.createdAt.substring(0, 10)}
-                            </span>
-                          ) : (
-                            <span className="text-zinc-400 text-[11px]">N/A</span>
-                          )}
-                        </td>
-
-                        {/* 3. Generic (Pharmacy only) */}
-                        {isPharmacyMode && (
-                          <td className="py-3 px-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300 font-medium">
-                            {p.generic || '—'}
-                          </td>
-                        )}
-
-                        {/* 4. Brand / Manufacturer */}
-                        <td className="py-3 px-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300 font-medium">
-                          {p.manufacturer || '—'}
-                        </td>
-
-                        {/* 5. Strength (Pharmacy only) */}
-                        {isPharmacyMode && (
-                          <td className="py-3 px-3 whitespace-nowrap font-mono font-bold text-blue-700 dark:text-blue-300 text-center">
-                             {p.strength || '—'}
-                          </td>
-                        )}
-
-                        {/* 6. Dosage Form & Schedule (Pharmacy only) */}
-                        {isPharmacyMode && (
-                          <td className="py-3 px-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                            {p.dosageForm || '—'}
-                          </td>
-                        )}
-
-                        {/* 7. Category */}
-                        <td className="py-3 px-3 whitespace-nowrap text-zinc-600 dark:text-zinc-300">
-                          {resolvedCategory}
-                        </td>
-
-                        {/* 8. Rack Location */}
-                        <td className="py-3 px-3 whitespace-nowrap font-mono text-xs text-center font-bold text-zinc-700 dark:text-zinc-300">
-                          {p.rackLocation || '—'}
-                        </td>
-
-                        {/* 9. Barcode */}
-                        <td className="py-3 px-3 whitespace-nowrap font-mono text-zinc-600 dark:text-zinc-400">
-                          {p.barcode || '—'}
-                        </td>
-
-                        {/* 10. Batch Number */}
-                        <td className="py-3 px-3 whitespace-nowrap font-mono text-zinc-700 dark:text-zinc-300">
-                          {combinedBatchNo || 'N/A'}
-                        </td>
-
-                        {/* 11. Expiry Date */}
-                        <td className="py-3 px-3 whitespace-nowrap font-mono">
-                          <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
-                            itemExpired
-                              ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                              : itemExpiringSoon
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                              : 'text-zinc-700 dark:text-zinc-300'
-                          }`}>
-                            {summary.formattedDisplayDate || p.expDate || 'N/A'}
-                          </span>
-                        </td>
-
-                        {/* 12. Cost Price */}
-                        <td className="py-3 px-3 whitespace-nowrap text-right font-mono text-zinc-600 dark:text-zinc-300">
-                          {formatCurrency(p.purchasePrice)}
-                        </td>
-
-                        {/* 13. Sales Price */}
-                        <td className="py-3 px-3 whitespace-nowrap text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                          {formatCurrency(p.salesPrice)}
-                        </td>
-
-                        {/* 14. Stock Quantity */}
-                        <td className="py-3 px-3 whitespace-nowrap text-center">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full font-mono font-bold text-xs ${
-                              p.stock <= 0
-                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                                : isLow
-                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 animate-pulse'
-                                : 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
-                            }`}
-                          >
-                            {formatCleanNumber(Number(p.stock || 0))} {p.unit || 'Pcs'}
-                          </span>
-                          {hasDualUnit(p) && (
-                            <div className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 mt-0.5">
-                              {formatCartonBreakdown(p.stock, p) ||
-                                `1 ${p.purchaseUnit} = ${formatCleanNumber(p.unitConversion || 1)} ${p.unit}`}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* 15. Total Cost Valuation */}
-                        <td className="py-3 px-3 whitespace-nowrap text-right font-mono font-bold text-zinc-900 dark:text-white">
-                          {formatCurrency(lineValuation)}
-                        </td>
-
-                        {/* 16. Actions */}
-                        <td className="py-3 px-3 whitespace-nowrap text-center">
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-end gap-1.5 pt-1">
                             <button
                               type="button"
                               onClick={() => setBatchProduct(p)}
                               title={language === 'bn' ? 'ব্যাচ ও মেয়াদ পরিচালনা' : 'Manage Batches & Expiry Dates'}
-                              className="p-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-600 dark:text-indigo-400 rounded transition-colors cursor-pointer"
+                              className="p-1.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg cursor-pointer"
                             >
                               <Boxes className="w-3.5 h-3.5" />
                             </button>
@@ -1931,17 +2024,15 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                                 type="button"
                                 onClick={() => setReplaceProduct(p)}
                                 title={language === 'bn' ? 'মেয়াদোত্তীর্ণ পণ্য প্রতিস্থাপন / রিপ্লেস (Replace)' : 'Replace Exp Date Product'}
-                                className={`p-1.5 rounded transition-all cursor-pointer flex items-center gap-1 ${
+                                className={`p-1.5 rounded-lg cursor-pointer flex items-center gap-1 ${
                                   itemExpired && p.stock > 0
-                                    ? 'bg-purple-600 hover:bg-purple-700 text-white font-bold px-2 py-1 shadow-xs'
-                                    : 'hover:bg-purple-50 dark:hover:bg-purple-950 text-purple-600 dark:text-purple-400'
+                                    ? 'bg-purple-600 text-white font-bold px-2'
+                                    : 'bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400'
                                 }`}
                               >
                                 <RefreshCw className="w-3.5 h-3.5" />
                                 {itemExpired && p.stock > 0 && (
-                                  <span className="text-[10px] hidden sm:inline">
-                                    {language === 'bn' ? 'রিপ্লেস' : 'Replace'}
-                                  </span>
+                                  <span className="text-[10px]">{language === 'bn' ? 'রিপ্লেস' : 'Replace'}</span>
                                 )}
                               </button>
                             )}
@@ -1949,7 +2040,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                               type="button"
                               onClick={() => setBarcodeProduct(p)}
                               title="Generate Barcode Sticker"
-                              className="p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded transition-colors cursor-pointer"
+                              className="p-1.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-lg cursor-pointer"
                             >
                               <Barcode className="w-3.5 h-3.5" />
                             </button>
@@ -1958,7 +2049,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                                 type="button"
                                 onClick={() => onOpenEditModal(p)}
                                 title="Edit Product"
-                                className="p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded transition-colors cursor-pointer"
+                                className="p-1.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-lg cursor-pointer"
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
@@ -1968,19 +2059,327 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                                 type="button"
                                 onClick={() => handleDelete(p)}
                                 title="Delete Product"
-                                className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 rounded transition-colors cursor-pointer"
+                                className="p-1.5 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 rounded-lg cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             )}
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                        </div>
+                      );
+                    })}
+                  </>
                 )}
-              </tbody>
+              </div>
+
+              {/* Complete 13-Column Wrapping Desktop Table (Zero Horizontal Scroll) */}
+              <table className="hidden lg:table w-full table-fixed text-left text-[11px] divide-y divide-zinc-200 dark:divide-zinc-800">
+                <thead className="bg-zinc-50 dark:bg-zinc-850 text-zinc-600 dark:text-zinc-300 font-bold border-b border-zinc-200 dark:border-zinc-800">
+                  <tr>
+                    <th className="py-2.5 px-1 w-9 text-center font-mono">
+                      <div className="flex flex-col items-center gap-0.5">
+                        {hasDeletePermission && (
+                          <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            ref={el => {
+                              if (el) el.indeterminate = someVisibleSelected;
+                            }}
+                            onChange={toggleSelectAllVisible}
+                            title={language === 'bn' ? 'সবগুলো সিলেক্ট/আনসিলেক্ট করুন' : 'Select / Deselect All'}
+                            className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600"
+                          />
+                        )}
+                        <span className="text-[9px]">#</span>
+                      </div>
+                    </th>
+                    <th className="py-2.5 px-1.5 w-[15%]">Product Name</th>
+                    <th className="py-2.5 px-1 w-[7.5%]">Added Date</th>
+                    <th className="py-2.5 px-1.5 w-[8%]">Brand / Company</th>
+                    <th className="py-2.5 px-1.5 w-[8%]">Category</th>
+                    <th className="py-2.5 px-1 w-[5.5%]">Rack</th>
+                    <th className="py-2.5 px-1.5 w-[8.5%]">Barcode</th>
+                    <th className="py-2.5 px-1 w-[7%]">Batch No</th>
+                    <th className="py-2.5 px-1 w-[7.5%]">Exp. Date</th>
+                    <th className="py-2.5 px-1 w-[6%] text-right">Cost</th>
+                    <th className="py-2.5 px-1 w-[6%] text-right">Sales</th>
+                    <th className="py-2.5 px-1.5 w-[7.5%] text-right">Stock</th>
+                    <th className="py-2.5 px-1.5 w-[7.5%] text-right">Total Asset</th>
+                    <th className="py-2.5 px-1 w-[76px] text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {filteredProducts.length === 0 ? (
+                    <tr>
+                      <td colSpan={14} className="py-12 text-center text-zinc-400">
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <span>
+                            {language === 'bn' ? 'নির্বাচিত ফিল্টারে কোনো পণ্য পাওয়া যায়নি।' : 'No products found for the selected filters.'}
+                          </span>
+                          {products.length > 0 && (isAnyFilterActive || activeTab !== 'all') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                resetAllFilters();
+                                setActiveTab('all');
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer transition-colors"
+                            >
+                              {language === 'bn'
+                                ? `ফিল্টার রিসেট করে সকল (${products.length}টি) পণ্য দেখান`
+                                : `Reset Filters & Show All (${products.length}) Products`}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedProducts.map((p, idx) => {
+                      const actualPage = Math.min(currentPage, totalPages);
+                      const rowNumber = (itemsPerPage === 'ALL' ? 0 : (actualPage - 1) * Number(itemsPerPage)) + idx + 1;
+                      const isLow = Number(p.stock || 0) <= Number(p.reorderLevel ?? 0);
+                      const summary = productExpirySummaries.get(p.id) || getProductExpirySummary(p, 30);
+                      const itemExpired = summary.hasExpired;
+                      const itemExpiringSoon = summary.hasExpiringSoon;
+                      const lineValuation = Number(p.stock || 0) * Number(p.purchasePrice || 0);
+                      const resolvedCategory = resolveProductCategoryName(p, categories);
+                      const combinedBatchNo = Array.from(
+                        new Set([
+                          ...(p.batchNumber && String(p.batchNumber).trim() ? [String(p.batchNumber).trim()] : []),
+                          ...((p.batches || [])
+                            .map(b => (b?.batchNumber ? String(b.batchNumber).trim() : ''))
+                            .filter(Boolean)),
+                        ])
+                      ).join(', ');
+
+                      const isSelected = selectedIdSet.has(p.id);
+
+                      return (
+                        <tr
+                          key={p.id}
+                          className={`hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors ${
+                            isSelected
+                              ? 'bg-rose-50/60 dark:bg-rose-950/25'
+                              : itemExpired
+                              ? 'bg-rose-50/40 dark:bg-rose-950/20'
+                              : itemExpiringSoon
+                              ? 'bg-amber-50/30 dark:bg-amber-950/10'
+                              : ''
+                          }`}
+                        >
+                          {/* Checkbox + Serial */}
+                          <td className="py-2 px-1 text-center font-mono text-[10px] font-semibold text-zinc-400 align-top">
+                            <div className="flex flex-col items-center gap-0.5 pt-0.5">
+                              {hasDeletePermission && (
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => toggleProductSelection(p.id)}
+                                  aria-label={`Select ${p.name}`}
+                                  className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600"
+                                />
+                              )}
+                              <span>{rowNumber}</span>
+                            </div>
+                          </td>
+
+                          {/* 1. Product Name */}
+                          <td className="py-2 px-1.5 align-top min-w-0">
+                            <div className="flex items-start gap-1.5">
+                              {p.imageUrl || p.image ? (
+                                <img src={p.imageUrl || p.image} alt="" className="hidden 2xl:block w-7 h-7 rounded-md object-cover border border-slate-200 dark:border-slate-700 shrink-0 mt-0.5" />
+                              ) : (
+                                <div className="hidden 2xl:flex w-7 h-7 rounded-md bg-slate-100 dark:bg-slate-800 items-center justify-center text-slate-400 shrink-0 border border-slate-200 dark:border-slate-700 mt-0.5">
+                                  <Package className="w-3.5 h-3.5" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="font-bold text-zinc-900 dark:text-white break-words leading-snug">
+                                  {p.name}
+                                </div>
+                                {p.nameBn && (
+                                  <div className="text-[10px] text-zinc-500 break-words">{p.nameBn}</div>
+                                )}
+                                {p.sku && (
+                                  <div className="text-[9.5px] font-mono text-zinc-400 break-all">
+                                    SKU: {p.sku}
+                                  </div>
+                                )}
+                                {isPharmacyMode && (p.generic || p.strength || p.dosageForm) && (
+                                  <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 mt-0.5 text-[9.5px]">
+                                    {p.generic && (
+                                      <span className="font-medium text-zinc-700 dark:text-zinc-300 break-words">
+                                        {p.generic}
+                                      </span>
+                                    )}
+                                    {p.strength && (
+                                      <span className="font-mono font-bold text-blue-700 dark:text-blue-300">
+                                        {p.strength}
+                                      </span>
+                                    )}
+                                    {p.dosageForm && (
+                                      <span className="text-zinc-500 dark:text-zinc-400">
+                                        ({p.dosageForm})
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* 2. Added Date */}
+                          <td className="py-2 px-1 align-top font-mono text-[10.5px] text-zinc-600 dark:text-zinc-300 break-words">
+                            {p.createdAt ? p.createdAt.substring(0, 10) : '—'}
+                          </td>
+
+                          {/* 3. Brand / Company */}
+                          <td className="py-2 px-1.5 align-top text-zinc-700 dark:text-zinc-300 break-words">
+                            {p.manufacturer || '—'}
+                          </td>
+
+                          {/* 4. Category */}
+                          <td className="py-2 px-1.5 align-top font-medium text-zinc-700 dark:text-zinc-200 break-words">
+                            {resolvedCategory || '—'}
+                          </td>
+
+                          {/* 5. Rack */}
+                          <td className="py-2 px-1 align-top font-mono text-[10.5px] text-zinc-600 dark:text-zinc-300 break-words">
+                            {p.rackLocation || '—'}
+                          </td>
+
+                          {/* 6. Barcode */}
+                          <td className="py-2 px-1.5 align-top font-mono text-[10.5px] text-zinc-700 dark:text-zinc-300 break-all">
+                            {p.barcode || '—'}
+                          </td>
+
+                          {/* 7. Batch No */}
+                          <td className="py-2 px-1 align-top font-mono text-[10.5px] text-zinc-700 dark:text-zinc-300 break-words">
+                            {combinedBatchNo || '—'}
+                          </td>
+
+                          {/* 8. Exp. Date */}
+                          <td className="py-2 px-1 align-top font-mono">
+                            {summary.formattedDisplayDate || p.expDate ? (
+                              <span
+                                className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold break-words ${
+                                  itemExpired
+                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                    : itemExpiringSoon
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                    : 'text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800'
+                                }`}
+                              >
+                                {summary.formattedDisplayDate || p.expDate}
+                              </span>
+                            ) : (
+                              <span className="text-zinc-400">—</span>
+                            )}
+                          </td>
+
+                          {/* 9. Cost */}
+                          <td className="py-2 px-1 align-top text-right font-mono text-zinc-600 dark:text-zinc-300 break-words">
+                            {formatCurrency(p.purchasePrice)}
+                          </td>
+
+                          {/* 10. Sales */}
+                          <td className="py-2 px-1 align-top text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 break-words">
+                            {formatCurrency(p.salesPrice)}
+                          </td>
+
+                          {/* 11. Stock */}
+                          <td className="py-2 px-1.5 align-top text-right">
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded-full font-mono font-bold text-[10px] break-words ${
+                                p.stock <= 0
+                                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                  : isLow
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 animate-pulse'
+                                  : 'bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                              }`}
+                            >
+                              {formatCleanNumber(Number(p.stock || 0))} {p.unit || 'Pcs'}
+                            </span>
+                            {hasDualUnit(p) && (
+                              <div className="text-[9.5px] font-mono text-indigo-600 dark:text-indigo-400 mt-0.5 break-words">
+                                {formatCartonBreakdown(p.stock, p) ||
+                                  `1 ${p.purchaseUnit} = ${formatCleanNumber(p.unitConversion || 1)} ${p.unit}`}
+                              </div>
+                            )}
+                          </td>
+
+                          {/* 12. Total Asset */}
+                          <td className="py-2 px-1.5 align-top text-right font-mono font-bold text-zinc-900 dark:text-white break-words">
+                            {formatCurrency(lineValuation)}
+                          </td>
+
+                          {/* 13. Actions */}
+                          <td className="py-2 px-1 align-top text-center">
+                            <div className="flex flex-wrap items-center justify-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setBatchProduct(p)}
+                                title={language === 'bn' ? 'ব্যাচ ও মেয়াদ পরিচালনা' : 'Manage Batches & Expiry Dates'}
+                                className="p-1 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-600 dark:text-indigo-400 rounded transition-colors cursor-pointer"
+                              >
+                                <Boxes className="w-3.5 h-3.5" />
+                              </button>
+                              {p.expDate && (
+                                <button
+                                  type="button"
+                                  onClick={() => setReplaceProduct(p)}
+                                  title={language === 'bn' ? 'মেয়াদোত্তীর্ণ পণ্য প্রতিস্থাপন / রিপ্লেস (Replace)' : 'Replace Exp Date Product'}
+                                  className={`p-1 rounded transition-all cursor-pointer flex items-center gap-0.5 ${
+                                    itemExpired && p.stock > 0
+                                      ? 'bg-purple-600 hover:bg-purple-700 text-white font-bold px-1 py-0.5 shadow-xs'
+                                      : 'hover:bg-purple-50 dark:hover:bg-purple-950 text-purple-600 dark:text-purple-400'
+                                  }`}
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                  {itemExpired && p.stock > 0 && (
+                                    <span className="text-[9px]">
+                                      {language === 'bn' ? 'রিপ্লেস' : 'Replace'}
+                                    </span>
+                                  )}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setBarcodeProduct(p)}
+                                title="Generate Barcode Sticker"
+                                className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded transition-colors cursor-pointer"
+                              >
+                                <Barcode className="w-3.5 h-3.5" />
+                              </button>
+                              {hasEditPermission && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenEditModal(p)}
+                                  title="Edit Product"
+                                  className="p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded transition-colors cursor-pointer"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {hasDeletePermission && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(p)}
+                                  title="Delete Product"
+                                  className="p-1 hover:bg-rose-50 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 rounded transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
               </table>
+            </>
             )}
         </div>
 
@@ -2043,6 +2442,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
             )}
           </div>
         )}
+      </div>
       </div>
       )}
       </>
@@ -2249,6 +2649,102 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>{language === 'bn' ? 'তারিখ আপডেট করুন' : 'Update Expiry Date'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-App Delete Confirmation Modal (Single / Bulk Selected / Clear All) */}
+      {confirmDeleteMode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-2xs p-4">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 text-xs">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-2.5 rounded-full bg-rose-100 dark:bg-rose-950/60 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-zinc-900 dark:text-white">
+                  {confirmDeleteMode.type === 'single'
+                    ? language === 'bn'
+                      ? 'পণ্য ডিলিট নিশ্চিতকরণ'
+                      : 'Confirm Product Deletion'
+                    : confirmDeleteMode.type === 'bulk'
+                      ? language === 'bn'
+                        ? `নির্বাচিত ${confirmDeleteMode.products.length}টি পণ্য ডিলিট নিশ্চিতকরণ`
+                        : `Confirm Delete ${confirmDeleteMode.products.length} Selected Products`
+                      : language === 'bn'
+                        ? `সকল (${products.length}টি) পণ্য ডিলিট নিশ্চিতকরণ`
+                        : `Confirm Clear All ${products.length} Products`}
+                </h3>
+                <p className="text-[11px] text-zinc-500">
+                  {language === 'bn'
+                    ? 'ডিলিট করলে এই পণ্যগুলো ইনভেন্টরি তালিকা থেকে মুছে যাবে।'
+                    : 'Deleted products will be removed from the active inventory list.'}
+                </p>
+              </div>
+            </div>
+
+            {confirmDeleteMode.type === 'single' && (
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-700 space-y-1">
+                <div className="font-bold text-zinc-900 dark:text-white text-sm">
+                  {confirmDeleteMode.product.name}
+                </div>
+                <div className="text-zinc-500 font-mono text-[11px]">
+                  SKU: {confirmDeleteMode.product.sku || 'N/A'} • Stock: {formatStockWithUnit(confirmDeleteMode.product.stock, confirmDeleteMode.product)}
+                </div>
+              </div>
+            )}
+
+            {confirmDeleteMode.type === 'bulk' && (
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-700 space-y-1.5 max-h-44 overflow-y-auto">
+                {confirmDeleteMode.products.slice(0, 8).map(prod => (
+                  <div key={prod.id} className="flex items-center justify-between gap-2 text-[11px] border-b last:border-b-0 border-zinc-200/70 dark:border-zinc-700/70 pb-1 last:pb-0">
+                    <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">{prod.name}</span>
+                    <span className="font-mono text-zinc-500 shrink-0">{prod.sku || 'N/A'}</span>
+                  </div>
+                ))}
+                {confirmDeleteMode.products.length > 8 && (
+                  <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400 pt-1">
+                    {language === 'bn'
+                      ? `...এবং আরও ${confirmDeleteMode.products.length - 8}টি পণ্য`
+                      : `...and ${confirmDeleteMode.products.length - 8} more products`}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {confirmDeleteMode.type === 'all' && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-[11px] font-semibold">
+                {language === 'bn'
+                  ? `সতর্কতা: আপনি ইনভেন্টরির মোট ${products.length}টি পণ্য সম্পূর্ণভাবে মুছে ফেলতে যাচ্ছেন।`
+                  : `Warning: This will clear all ${products.length} products from the inventory.`}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteMode(null)}
+                className="px-4 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold cursor-pointer"
+              >
+                {language === 'bn' ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteConfirmedDelete}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {confirmDeleteMode.type === 'bulk'
+                    ? language === 'bn'
+                      ? `হ্যাঁ, ${confirmDeleteMode.products.length}টি ডিলিট করুন`
+                      : `Delete ${confirmDeleteMode.products.length} Products`
+                    : language === 'bn'
+                      ? 'হ্যাঁ, ডিলিট করুন'
+                      : 'Yes, Delete'}
+                </span>
               </button>
             </div>
           </div>

@@ -436,7 +436,7 @@ switch ($action) {
                     'categories', 'parties', 'wallets',
                     'deletedSaleInvoices', 'saleReturns', 'deletedPurchaseInvoices',
                     'purchaseReturns', 'purchaseOrders', 'quotations', 'salesOrders', 'expiredReturnLogs',
-                    'installmentSchemes', 'employees', 'advanceSalaries', 'payrollHistory',
+                    'installmentSchemes', 'employees', 'employeeAttendances', 'advanceSalaries', 'payrollHistory',
                     'expenseCategories', 'expenseVouchers', 'dayBookEntries', 'cashAdjustments',
                     'activityLogs', 'users', 'warrantyPolicies', 'warrantyRecords',
                     'warrantyClaims', 'smsLogs', 'diseaseMaster', 'diseaseCategories'

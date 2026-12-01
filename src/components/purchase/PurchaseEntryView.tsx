@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../i18n/translations';
 import { Product, PaymentMethod, UnitType, PurchaseInvoice, DEFAULT_PRODUCT_UNITS } from '../../types';
 import { CameraBarcodeScannerModal } from '../common/CameraBarcodeScannerModal';
+import { AnchoredDropdownPortal } from '../common/AnchoredDropdownPortal';
 import confetti from 'canvas-confetti';
 import { getLocalDateString, normalizeDateToISO } from '../../utils/dateUtils';
 import {
@@ -194,11 +195,13 @@ export const PurchaseEntryView: React.FC<PurchaseEntryViewProps> = ({
 
   // Autocomplete state for item row
   const [activeItemRowSearch, setActiveItemRowSearch] = useState<string | null>(null);
+  const [activeItemAnchorEl, setActiveItemAnchorEl] = useState<HTMLElement | null>(null);
   const [itemSearchQuery, setItemSearchQuery] = useState('');
 
   // Top Quick Item Search Bar State
   const [topProductSearchQuery, setTopProductSearchQuery] = useState('');
   const [showTopProductDropdown, setShowTopProductDropdown] = useState(false);
+  const topSearchAnchorRef = useRef<HTMLDivElement | null>(null);
   const [selectedTopCategory, setSelectedTopCategory] = useState<string>('ALL');
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -463,6 +466,7 @@ export const PurchaseEntryView: React.FC<PurchaseEntryViewProps> = ({
     });
 
     setActiveItemRowSearch(null);
+    setActiveItemAnchorEl(null);
     setItemSearchQuery('');
   };
 
@@ -1114,7 +1118,7 @@ export const PurchaseEntryView: React.FC<PurchaseEntryViewProps> = ({
             
             {/* Instant Product Search Bar */}
             <div className="relative flex-1">
-              <div className="relative flex items-center">
+              <div ref={topSearchAnchorRef} className="relative flex items-center">
                 <Search className="w-4 h-4 text-indigo-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1146,8 +1150,14 @@ export const PurchaseEntryView: React.FC<PurchaseEntryViewProps> = ({
               </div>
 
               {/* Instant Dropdown Suggestions */}
-              {showTopProductDropdown && (
-                <div className="absolute left-0 top-full mt-1.5 w-full bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-indigo-200 dark:border-slate-700 py-1.5 z-50 max-h-72 overflow-y-auto">
+              <AnchoredDropdownPortal
+                isOpen={showTopProductDropdown}
+                anchorEl={topSearchAnchorRef.current}
+                onClose={() => setShowTopProductDropdown(false)}
+                matchAnchorWidth
+                preferredHeight={300}
+                className="border-indigo-200"
+              >
                   <div className="px-3 py-1.5 flex items-center justify-between border-b border-slate-100 dark:border-slate-700 text-slate-400 text-[10px] font-bold uppercase">
                     <span>
                       {language === 'bn' ? 'পণ্য নির্বাচন করুন (ক্লিক করলেই যুক্ত হবে)' : 'Select Product (Click to Add)'} ({filteredTopProducts.length})
@@ -1210,8 +1220,7 @@ export const PurchaseEntryView: React.FC<PurchaseEntryViewProps> = ({
                       );
                     })
                   )}
-                </div>
-              )}
+              </AnchoredDropdownPortal>
             </div>
 
             {/* Quick Action Buttons */}
@@ -1333,11 +1342,13 @@ export const PurchaseEntryView: React.FC<PurchaseEntryViewProps> = ({
                             value={row.name || (activeItemRowSearch === row.id ? itemSearchQuery : '')}
                             onChange={e => {
                               setActiveItemRowSearch(row.id);
+                              setActiveItemAnchorEl(e.currentTarget);
                               setItemSearchQuery(e.target.value);
                               handleItemChange(row.id, 'name', e.target.value);
                             }}
-                            onFocus={() => {
+                            onFocus={e => {
                               setActiveItemRowSearch(row.id);
+                              setActiveItemAnchorEl(e.currentTarget);
                               setItemSearchQuery(row.name);
                             }}
                             placeholder="Search product / Scan Product Code"
@@ -1355,57 +1366,85 @@ export const PurchaseEntryView: React.FC<PurchaseEntryViewProps> = ({
                           </button>
                         </div>
 
-                        {/* Product Autocomplete Dropdown */}
-                        {activeItemRowSearch === row.id && (
-                          <div className="absolute left-3 top-full mt-1 w-80 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-[#DCD6FE] dark:border-slate-700 py-1.5 z-50 max-h-56 overflow-y-auto">
-                            <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
-                              <span>Select Product to Purchase</span>
-                              <button
-                                type="button"
-                                onClick={() => setActiveItemRowSearch(null)}
-                                className="text-slate-400 hover:text-slate-600"
-                              >
-                                ✕
-                              </button>
-                            </div>
+                        {/* Product Autocomplete Dropdown (Portal - never clipped by table overflow) */}
+                        <AnchoredDropdownPortal
+                          isOpen={activeItemRowSearch === row.id}
+                          anchorEl={activeItemAnchorEl}
+                          onClose={() => {
+                            setActiveItemRowSearch(null);
+                            setActiveItemAnchorEl(null);
+                          }}
+                          minWidth={340}
+                          maxWidth={460}
+                          preferredHeight={270}
+                        >
+                          <div className="px-3 py-1 text-[10px] font-bold uppercase text-slate-400 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center sticky top-0 bg-white dark:bg-slate-800 z-10">
+                            <span>Select Product to Purchase</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveItemRowSearch(null);
+                                setActiveItemAnchorEl(null);
+                              }}
+                              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
 
-                            {products
-                              .filter(p =>
-                                !itemSearchQuery ||
-                                p.name.toLowerCase().includes(itemSearchQuery.toLowerCase()) ||
-                                p.barcode.toLowerCase().includes(itemSearchQuery.toLowerCase()) ||
-                                p.sku.toLowerCase().includes(itemSearchQuery.toLowerCase())
-                              )
-                              .map(prod => {
-                                const dual = hasDualUnit(prod);
-                                const bulkCost = dual && prod.purchaseUnit
-                                  ? Number((prod.purchasePrice * getUnitMultiplier(prod, prod.purchaseUnit)).toFixed(2))
-                                  : prod.purchasePrice;
-                                return (
-                                  <div
-                                    key={prod.id}
-                                    onClick={() => handleSelectProductForRow(row.id, prod)}
-                                    className="px-3 py-2 hover:bg-purple-50 dark:hover:bg-slate-700 cursor-pointer flex items-center justify-between border-b border-slate-50 dark:border-slate-700/50"
-                                  >
-                                    <div>
-                                      <div className="font-bold text-slate-800 dark:text-white">{prod.name}</div>
-                                      <div className="text-[10px] text-slate-400 font-mono">
-                                        Current Stock: {formatStockWithUnit(prod.stock, prod)} | SKU: {prod.sku}
-                                      </div>
-                                    </div>
-                                    <div className="text-right font-mono font-bold text-sky-600 dark:text-sky-400">
-                                      <div>৳{formatCleanNumber(bulkCost)}{dual && prod.purchaseUnit ? `/${prod.purchaseUnit}` : ''}</div>
-                                      {dual && prod.purchaseUnit && (
-                                        <div className="text-[9px] font-normal text-slate-400">
-                                          ৳{formatCleanNumber(prod.purchasePrice)}/{prod.unit}
-                                        </div>
-                                      )}
+                          {(() => {
+                            const matchedProducts = products.filter(p => {
+                              if (!itemSearchQuery) return true;
+                              const q = itemSearchQuery.toLowerCase();
+                              return (
+                                p.name.toLowerCase().includes(q) ||
+                                (p.nameBn && p.nameBn.toLowerCase().includes(q)) ||
+                                p.barcode.toLowerCase().includes(q) ||
+                                p.sku.toLowerCase().includes(q) ||
+                                (p.generic && p.generic.toLowerCase().includes(q)) ||
+                                (p.manufacturer && p.manufacturer.toLowerCase().includes(q)) ||
+                                (p.categoryName && p.categoryName.toLowerCase().includes(q))
+                              );
+                            });
+
+                            if (matchedProducts.length === 0) {
+                              return (
+                                <div className="px-3 py-4 text-center text-xs text-slate-400">
+                                  {language === 'bn' ? 'কোনো পণ্য পাওয়া যায়নি' : 'No products found'}
+                                </div>
+                              );
+                            }
+
+                            return matchedProducts.map(prod => {
+                              const dual = hasDualUnit(prod);
+                              const bulkCost = dual && prod.purchaseUnit
+                                ? Number((prod.purchasePrice * getUnitMultiplier(prod, prod.purchaseUnit)).toFixed(2))
+                                : prod.purchasePrice;
+                              return (
+                                <div
+                                  key={prod.id}
+                                  onClick={() => handleSelectProductForRow(row.id, prod)}
+                                  className="px-3 py-2 hover:bg-purple-50 dark:hover:bg-slate-700 cursor-pointer flex items-center justify-between border-b border-slate-50 dark:border-slate-700/50"
+                                >
+                                  <div>
+                                    <div className="font-bold text-xs text-slate-800 dark:text-white">{prod.name}</div>
+                                    <div className="text-[10px] text-slate-400 font-mono">
+                                      Current Stock: {formatStockWithUnit(prod.stock, prod)} | SKU: {prod.sku}
                                     </div>
                                   </div>
-                                );
-                              })}
-                          </div>
-                        )}
+                                  <div className="text-right font-mono font-bold text-xs text-sky-600 dark:text-sky-400 shrink-0 pl-2">
+                                    <div>৳{formatCleanNumber(bulkCost)}{dual && prod.purchaseUnit ? `/${prod.purchaseUnit}` : ''}</div>
+                                    {dual && prod.purchaseUnit && (
+                                      <div className="text-[9px] font-normal text-slate-400">
+                                        ৳{formatCleanNumber(prod.purchasePrice)}/{prod.unit}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            });
+                          })()}
+                        </AnchoredDropdownPortal>
                       </td>
 
                       {/* Batch Number */}

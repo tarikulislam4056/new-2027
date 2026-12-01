@@ -795,7 +795,23 @@ export interface ExpenseVoucher {
   createdAt: string;
 }
 
-export type HrSubTab = 'employees' | 'resigned' | 'advance' | 'payroll';
+export type HrSubTab = 'employees' | 'attendance' | 'resigned' | 'advance' | 'payroll';
+
+export type AttendanceStatus = 'PRESENT' | 'ABSENT';
+
+export interface EmployeeAttendance {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  date: string; // YYYY-MM-DD
+  month: string; // YYYY-MM
+  status: AttendanceStatus;
+  note?: string;
+  updatedAt: string;
+  updatedBy?: string;
+  createdBy?: string;
+}
 
 export interface Employee {
   id: string;

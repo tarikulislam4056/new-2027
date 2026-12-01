@@ -185,6 +185,7 @@ export const SettingsView: React.FC = () => {
     purchaseReturns,
     installmentSchemes,
     employees,
+    employeeAttendances,
     advanceSalaries,
     payrollHistory,
     expenseCategories,
@@ -355,11 +356,25 @@ export const SettingsView: React.FC = () => {
   const activeInvoicePalette = getInvoiceTheme(formData);
   const activeInvoiceTemplateDef = getInvoiceTemplate(formData.invoiceTemplate);
 
-  const handlePreviewSampleInvoice = () => {
+  const handlePreviewSampleInvoice = (forceA4 = false) => {
+    const designUpdates: Partial<CompanySettings> = {};
+    if (formData.invoicePrintType !== companySettings.invoicePrintType) designUpdates.invoicePrintType = formData.invoicePrintType;
+    if (formData.invoiceTemplate !== companySettings.invoiceTemplate) designUpdates.invoiceTemplate = formData.invoiceTemplate;
+    if (formData.invoiceColorTheme !== companySettings.invoiceColorTheme) designUpdates.invoiceColorTheme = formData.invoiceColorTheme;
+    if (formData.invoiceCustomPrimaryColor !== companySettings.invoiceCustomPrimaryColor) designUpdates.invoiceCustomPrimaryColor = formData.invoiceCustomPrimaryColor;
+    if (formData.invoiceCustomAccentColor !== companySettings.invoiceCustomAccentColor) designUpdates.invoiceCustomAccentColor = formData.invoiceCustomAccentColor;
+    if (formData.invoiceFooter !== companySettings.invoiceFooter) designUpdates.invoiceFooter = formData.invoiceFooter;
+    if (formData.taxNumber !== companySettings.taxNumber) designUpdates.taxNumber = formData.taxNumber;
+    if (formData.defaultVatPercent !== companySettings.defaultVatPercent) designUpdates.defaultVatPercent = formData.defaultVatPercent;
+    if (Object.keys(designUpdates).length > 0) {
+      updateCompanySettings(designUpdates);
+    }
+
     openPrintModal({
       type: 'INVOICE_A4',
       title: 'Sample Invoice Print Preview',
       data: {
+        forceA4,
         invoiceNumber: 'INV-2026-0089',
         date: new Date().toLocaleDateString('en-GB'),
         customerName: 'Md. Kader (Sample Customer)',
@@ -414,6 +429,11 @@ export const SettingsView: React.FC = () => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  const applyDesignSetting = (updates: Partial<CompanySettings>) => {
+    setFormData(prev => ({ ...prev, ...updates }));
+    updateCompanySettings(updates);
+  };
+
   const handleProfileSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     isFormDirtyRef.current = false;
@@ -448,6 +468,7 @@ export const SettingsView: React.FC = () => {
         expenseCategories,
         expenseVouchers,
         employees,
+        employeeAttendances,
         advanceSalaries,
         payrollHistory,
         dayBookEntries,
@@ -1624,7 +1645,7 @@ export const SettingsView: React.FC = () => {
             <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={handlePreviewSampleInvoice}
+                onClick={() => handlePreviewSampleInvoice(false)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white rounded-xl text-xs font-bold transition-all border border-white/20 cursor-pointer shadow-xs"
               >
                 <Eye className="w-4 h-4 text-indigo-300" />
@@ -1687,7 +1708,7 @@ export const SettingsView: React.FC = () => {
                       <button
                         key={option.id}
                         type="button"
-                        onClick={() => handleProfileChange('invoicePrintType', option.id as any)}
+                        onClick={() => applyDesignSetting({ invoicePrintType: option.id as any })}
                         className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between relative ${
                           isSelected
                             ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 ring-2 ring-indigo-600/30'
@@ -1737,6 +1758,23 @@ export const SettingsView: React.FC = () => {
                   </span>
                 </div>
 
+                {formData.invoicePrintType !== 'A4' && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-300">
+                    <span>
+                      {language === 'bn'
+                        ? 'বর্তমানে Thermal / Xprinter মোড চালু আছে। ইনভয়েস লেআউট মডেলগুলো A4 প্রিন্ট ও পিডিএফের জন্য প্রযোজ্য।'
+                        : 'Thermal / Xprinter mode is active for default printing. Layout models apply to A4 invoices & PDFs.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => applyDesignSetting({ invoicePrintType: 'A4' })}
+                      className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+                    >
+                      {language === 'bn' ? 'A4 ফরম্যাট চালু করুন' : 'Switch to A4'}
+                    </button>
+                  </div>
+                )}
+
                 {/* Templates Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {INVOICE_TEMPLATE_PRESETS.filter(t => formData.businessModule === 'pharmacy' || t.id !== 'AROGGA_PHARMACY').map(template => {
@@ -1745,12 +1783,7 @@ export const SettingsView: React.FC = () => {
                       <button
                         key={template.id}
                         type="button"
-                        onClick={() => {
-                          setFormData(prev => ({
-                            ...prev,
-                            invoiceTemplate: template.id,
-                          }));
-                        }}
+                        onClick={() => applyDesignSetting({ invoiceTemplate: template.id })}
                         className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between overflow-hidden relative group ${
                           isSelected
                             ? 'border-indigo-600 dark:border-indigo-500 ring-2 ring-indigo-500/40 bg-indigo-50/20 dark:bg-indigo-950/20 shadow-md'
@@ -1785,6 +1818,11 @@ export const SettingsView: React.FC = () => {
                               <div className="border-b border-black dark:border-white pb-0.5 flex justify-between items-center text-[7px] font-bold">
                                 <span>STORE NAME</span>
                                 <span>BILL</span>
+                              </div>
+                            ) : template.id === 'AROGGA_PHARMACY' ? (
+                              <div className="flex justify-between items-center border-b border-emerald-200 pb-0.5 text-[7px] font-bold">
+                                <span className="text-emerald-700">Rx PHARMACY</span>
+                                <span className="px-1 rounded bg-emerald-50 text-emerald-700">MRP</span>
                               </div>
                             ) : (
                               <div className="flex justify-between items-start border-b border-slate-100 pb-1">
@@ -1864,12 +1902,7 @@ export const SettingsView: React.FC = () => {
                       <button
                         key={preset.id}
                         type="button"
-                        onClick={() => {
-                          setFormData(prev => ({
-                            ...prev,
-                            invoiceColorTheme: preset.id,
-                          }));
-                        }}
+                        onClick={() => applyDesignSetting({ invoiceColorTheme: preset.id })}
                         className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between overflow-hidden relative group ${
                           isSelected
                             ? 'border-slate-900 dark:border-white ring-2 ring-indigo-500/40 bg-white dark:bg-slate-800 shadow-md'
@@ -1932,12 +1965,7 @@ export const SettingsView: React.FC = () => {
                   {/* CUSTOM BRAND COLOR CARD */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setFormData(prev => ({
-                        ...prev,
-                        invoiceColorTheme: 'CUSTOM',
-                      }));
-                    }}
+                    onClick={() => applyDesignSetting({ invoiceColorTheme: 'CUSTOM' })}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between overflow-hidden relative group ${
                       formData.invoiceColorTheme === 'CUSTOM'
                         ? 'border-slate-900 dark:border-white ring-2 ring-indigo-500/40 bg-white dark:bg-slate-800 shadow-md'
@@ -2071,10 +2099,11 @@ export const SettingsView: React.FC = () => {
                           <button
                             key={swatch.hex}
                             type="button"
-                            onClick={() => {
-                              handleProfileChange('invoiceCustomPrimaryColor', swatch.hex);
-                              handleProfileChange('invoiceCustomAccentColor', swatch.hex);
-                            }}
+                            onClick={() => applyDesignSetting({
+                              invoiceColorTheme: 'CUSTOM',
+                              invoiceCustomPrimaryColor: swatch.hex,
+                              invoiceCustomAccentColor: swatch.hex,
+                            })}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:border-slate-400 cursor-pointer shadow-2xs"
                           >
                             <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: swatch.hex }} />
@@ -2112,12 +2141,7 @@ export const SettingsView: React.FC = () => {
                       <button
                         key={theme.id}
                         type="button"
-                        onClick={() => {
-                          setFormData(prev => ({
-                            ...prev,
-                            dashboardColorTheme: theme.id,
-                          }));
-                        }}
+                        onClick={() => applyDesignSetting({ dashboardColorTheme: theme.id })}
                         className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between overflow-hidden relative group ${
                           isSelected
                             ? 'border-slate-900 dark:border-white ring-2 ring-indigo-500/40 bg-white dark:bg-slate-800 shadow-md'
@@ -2186,12 +2210,7 @@ export const SettingsView: React.FC = () => {
                       <button
                         key={`sidebar-${theme.id}`}
                         type="button"
-                        onClick={() => {
-                          setFormData(prev => ({
-                            ...prev,
-                            sidebarColorTheme: theme.id,
-                          }));
-                        }}
+                        onClick={() => applyDesignSetting({ sidebarColorTheme: theme.id })}
                         className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between overflow-hidden relative group ${
                           isSelected
                             ? 'border-slate-900 dark:border-white ring-2 ring-indigo-500/40 bg-white dark:bg-slate-800 shadow-md'
@@ -2316,7 +2335,7 @@ export const SettingsView: React.FC = () => {
                           <button
                             key={swatch.hex}
                             type="button"
-                            onClick={() => handleProfileChange('sidebarCustomColor', swatch.hex)}
+                            onClick={() => applyDesignSetting({ sidebarColorTheme: 'CUSTOM', sidebarCustomColor: swatch.hex })}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:border-slate-400 cursor-pointer shadow-2xs"
                           >
                             <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: swatch.hex }} />
@@ -2399,123 +2418,276 @@ export const SettingsView: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Rendered Mini Invoice Container */}
-                  <div className="bg-white text-black p-4 md:p-6 rounded-xl shadow-lg border border-slate-200 font-sans text-xs space-y-3">
-                    
-                    {/* Header based on template */}
-                    {formData.invoiceTemplate === 'CLASSIC_CORPORATE' ? (
-                      <div className="p-3 -mx-4 md:-mx-6 -mt-4 md:-mt-6 rounded-t-xl flex justify-between items-center text-white" style={{ backgroundColor: activeInvoicePalette.primary }}>
-                        <div>
-                          <div className="font-serif font-bold text-sm uppercase">{formData.name}</div>
-                          <div className="text-[10px] opacity-80">{formData.phone}</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-sm font-serif font-black uppercase">INVOICE</div>
-                          <div className="text-[9px] opacity-80">#INV-2026-0089</div>
-                        </div>
-                      </div>
-                    ) : formData.invoiceTemplate === 'SLATE_CONTEMPORARY' ? (
-                      <div className="flex justify-between items-start border-l-4 pl-3 py-1" style={{ borderColor: activeInvoicePalette.primary }}>
-                        <div>
-                          <div className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-900 text-white inline-block mb-1">
-                            INVOICE #INV-2026-0089
+                  {/* Rendered Mini Invoice Container - Distinctly reflects all 7 layout templates */}
+                  {(() => {
+                    const tpl = formData.businessModule !== 'pharmacy' && formData.invoiceTemplate === 'AROGGA_PHARMACY'
+                      ? 'MODERN_MINIMAL'
+                      : (formData.invoiceTemplate || 'MODERN_MINIMAL');
+                    const slateAccent = activeInvoicePalette.id === 'CLASSIC_BLACK'
+                      ? '#e4e4e7'
+                      : (activeInvoicePalette.borderColor || activeInvoicePalette.secondary || activeInvoicePalette.primary);
+
+                    return (
+                      <div
+                        className={`bg-white text-black rounded-xl shadow-lg text-xs space-y-3 relative overflow-hidden ${
+                          tpl === 'ELEGANT_FRAME'
+                            ? 'p-4 md:p-5 border-2 border-zinc-400'
+                            : tpl === 'SLATE_CONTEMPORARY'
+                              ? 'p-4 md:p-6 border border-slate-200 border-l-4'
+                              : tpl === 'COMPACT_BILL'
+                                ? 'p-3.5 md:p-4 border-2 border-black font-sans'
+                                : 'p-4 md:p-6 border border-slate-200 font-sans'
+                        }`}
+                        style={tpl === 'SLATE_CONTEMPORARY' ? { borderLeftColor: activeInvoicePalette.primary } : undefined}
+                      >
+                        {/* Corner accents for Elegant Frame */}
+                        {tpl === 'ELEGANT_FRAME' && (
+                          <>
+                            <div className="absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t-2 border-l-2" style={{ borderColor: activeInvoicePalette.primary }} />
+                            <div className="absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t-2 border-r-2" style={{ borderColor: activeInvoicePalette.primary }} />
+                            <div className="absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b-2 border-l-2" style={{ borderColor: activeInvoicePalette.primary }} />
+                            <div className="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b-2 border-r-2" style={{ borderColor: activeInvoicePalette.primary }} />
+                          </>
+                        )}
+
+                        {/* Header based on template */}
+                        {tpl === 'CLASSIC_CORPORATE' ? (
+                          <div className="p-3 -mx-4 md:-mx-6 -mt-4 md:-mt-6 flex justify-between items-center text-white" style={{ backgroundColor: activeInvoicePalette.primary }}>
+                            <div>
+                              <div className="font-serif font-bold text-sm uppercase">{formData.name}</div>
+                              <div className="text-[10px] opacity-80">{formData.phone}</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-sm font-serif font-black uppercase">INVOICE</div>
+                              <div className="text-[9px] opacity-80">#INV-2026-0089</div>
+                            </div>
                           </div>
-                          <div className="font-black text-sm uppercase">{formData.name}</div>
+                        ) : tpl === 'ELEGANT_FRAME' ? (
+                          <div className="text-center pb-2.5 border-b border-zinc-300">
+                            {formData.logoUrl && (
+                              <img src={formData.logoUrl} alt="Logo" className="h-7 w-auto mx-auto object-contain mb-1" />
+                            )}
+                            <div className="font-serif font-bold text-sm uppercase tracking-widest text-zinc-900">{formData.name}</div>
+                            <div className="text-[10px] text-zinc-600">Tel: {formData.phone}</div>
+                            <div className="flex items-center justify-center gap-2 mt-1.5">
+                              <span className="h-px bg-zinc-300 w-8" />
+                              <span className="text-[9px] font-serif italic text-zinc-500">◆ INVOICE ◆</span>
+                              <span className="h-px bg-zinc-300 w-8" />
+                            </div>
+                          </div>
+                        ) : tpl === 'SLATE_CONTEMPORARY' ? (
+                          <div className="flex justify-between items-start pb-2.5 border-b border-zinc-200">
+                            <div>
+                              <div className="inline-flex items-center gap-1.5 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-900 text-white mb-1">
+                                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: slateAccent }} />
+                                INVOICE #INV-2026-0089
+                              </div>
+                              <div className="font-black text-sm uppercase">{formData.name}</div>
+                            </div>
+                            <div className="text-right">
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-700">FULLY SETTLED</span>
+                            </div>
+                          </div>
+                        ) : tpl === 'COMPACT_BILL' ? (
+                          <div className="border-b-2 border-black pb-1.5 flex justify-between items-end">
+                            <div>
+                              <div className="font-black text-sm uppercase">{formData.name}</div>
+                              <div className="text-[10px] text-zinc-700">Tel: {formData.phone}</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-xs font-black uppercase">INVOICE / BILL</div>
+                              <div className="text-[9px] font-mono">No: #0089 | 19/08/2026</div>
+                            </div>
+                          </div>
+                        ) : tpl === 'CREATIVE_STUDIO' ? (
+                          <div className="flex justify-between items-start pb-2.5 border-b-2" style={{ borderColor: activeInvoicePalette.primary }}>
+                            <div>
+                              <div className="text-base font-black tracking-tight" style={{ color: activeInvoicePalette.primary }}>
+                                {formData.name}
+                              </div>
+                              <div className="text-[10px] text-zinc-600">Tel: {formData.phone}</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-lg font-extrabold font-mono leading-none text-zinc-300">#0089</div>
+                              <div className="text-[9px] font-bold uppercase text-zinc-800 mt-0.5">INVOICE</div>
+                            </div>
+                          </div>
+                        ) : tpl === 'AROGGA_PHARMACY' ? (
+                          <div className="flex justify-between items-start pb-2 border-b border-zinc-300">
+                            <div>
+                              <div className="font-bold text-sm text-emerald-800">{formData.name}</div>
+                              <div className="text-[10px] text-zinc-600">Pharmacy • Tel: {formData.phone}</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase">INVOICE</div>
+                              <div className="text-[9px] text-zinc-500 mt-0.5">#INV-2026-0089</div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex justify-between items-start border-b border-slate-100 pb-2">
+                            <div className="flex items-center gap-2">
+                              {formData.logoUrl ? (
+                                <img src={formData.logoUrl} alt="Logo" className="h-8 w-auto object-contain" />
+                              ) : (
+                                <div className="border border-black px-1.5 py-0.5 text-[11px] font-black font-serif">
+                                  {formData.name.split(' ').map(n => n[0]).join('').slice(0, 3) || 'WC'}
+                                </div>
+                              )}
+                              <div>
+                                <div className="font-bold font-serif text-sm uppercase">{formData.name}</div>
+                                <div className="text-[10px] text-zinc-600">Tel: {formData.phone}</div>
+                              </div>
+                            </div>
+
+                            <div className="text-right">
+                              <div className="inline-block px-2 py-0.5 rounded text-[9px] font-bold uppercase mb-0.5" style={{ backgroundColor: activeInvoicePalette.lightBg, color: activeInvoicePalette.primary }}>
+                                INVOICE
+                              </div>
+                              <div className="text-[10px] text-zinc-500">Date: 19/08/2026</div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Customer info styled per template */}
+                        {tpl === 'CLASSIC_CORPORATE' ? (
+                          <div className="grid grid-cols-2 gap-2 text-[10px]">
+                            <div className="border border-zinc-300 rounded p-1.5 bg-zinc-50">
+                              <div className="font-bold text-zinc-500 uppercase text-[8px]">Billed From</div>
+                              <div className="font-bold text-black truncate">{formData.name}</div>
+                            </div>
+                            <div className="border border-zinc-300 rounded p-1.5 bg-zinc-50">
+                              <div className="font-bold text-zinc-500 uppercase text-[8px]">Billed To</div>
+                              <div className="font-bold text-black truncate">Md. Kader (Gazipur)</div>
+                            </div>
+                          </div>
+                        ) : tpl === 'ELEGANT_FRAME' ? (
+                          <div className="p-2 rounded border border-zinc-200 flex justify-between items-center text-[10px]" style={{ backgroundColor: activeInvoicePalette.lightBg }}>
+                            <span><span className="text-zinc-500">Billed To:</span> <strong className="text-black">Md. Kader</strong></span>
+                            <span className="font-serif text-zinc-600">#INV-2026-0089</span>
+                          </div>
+                        ) : tpl === 'COMPACT_BILL' ? (
+                          <div className="flex justify-between items-center bg-zinc-100 px-2 py-1 text-[10px]">
+                            <span><strong>Party:</strong> Md. Kader (01886228472)</span>
+                            <span>Gazipur</span>
+                          </div>
+                        ) : tpl === 'CREATIVE_STUDIO' ? (
+                          <div className="flex justify-between items-center p-2 rounded-xl border border-zinc-200 bg-zinc-50 text-[10px]">
+                            <div>
+                              <div className="text-[8px] uppercase font-bold text-zinc-400">Issued For</div>
+                              <div className="font-bold text-black">Md. Kader</div>
+                            </div>
+                            <div className="text-right font-mono font-bold text-[10px]">INV-2026-0089</div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1 text-[11px] bg-slate-50 p-2 rounded border border-slate-100">
+                            <div className="flex justify-between">
+                              <span className="text-zinc-500">Customer:</span>
+                              <span className="font-semibold text-black">Md. Kader (Gazipur)</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-zinc-500">Invoice No:</span>
+                              <span className="font-mono font-medium">INV-2026-0089</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Items Table Header styled per template */}
+                        <div className={tpl === 'COMPACT_BILL' ? 'border border-black overflow-hidden' : tpl === 'CREATIVE_STUDIO' ? 'overflow-hidden' : 'rounded overflow-hidden border border-slate-200'}>
+                          <table className="w-full text-left border-collapse text-[10px]">
+                            <thead>
+                              <tr
+                                style={
+                                  tpl === 'SLATE_CONTEMPORARY'
+                                    ? { backgroundColor: '#18181b', color: '#ffffff' }
+                                    : tpl === 'COMPACT_BILL'
+                                      ? { backgroundColor: '#e4e4e7', color: '#000000', borderBottom: '1px solid #000000' }
+                                      : tpl === 'CREATIVE_STUDIO'
+                                        ? { borderBottom: `2px solid ${activeInvoicePalette.primary}`, color: '#3f3f46' }
+                                        : { backgroundColor: activeInvoicePalette.primary, color: activeInvoicePalette.textColor }
+                                }
+                                className={`font-bold ${tpl === 'ELEGANT_FRAME' ? 'font-serif' : ''}`}
+                              >
+                                <th className={`py-1.5 px-2 text-center w-8 ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>Sl</th>
+                                <th className={`py-1.5 px-2 ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>Item Name</th>
+                                <th className={`py-1.5 px-2 text-center w-12 ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>Qty</th>
+                                {tpl === 'AROGGA_PHARMACY' && <th className="py-1.5 px-1.5 text-right w-12">MRP</th>}
+                                <th className="py-1.5 px-2 text-right w-16">Total</th>
+                              </tr>
+                            </thead>
+                            <tbody className={tpl === 'COMPACT_BILL' ? 'divide-y divide-zinc-300 bg-white' : 'divide-y divide-slate-100 bg-white'}>
+                              <tr>
+                                <td className={`py-1.5 px-2 text-center text-zinc-500 ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>1</td>
+                                <td className={`py-1.5 px-2 font-medium ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>E-LINK TONER 85A/78A</td>
+                                <td className={`py-1.5 px-2 text-center text-zinc-600 ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>2 pcs</td>
+                                {tpl === 'AROGGA_PHARMACY' && <td className="py-1.5 px-1.5 text-right text-zinc-500">৳630</td>}
+                                <td className="py-1.5 px-2 text-right font-medium">৳ 1,260.00</td>
+                              </tr>
+                              <tr className={tpl === 'SLATE_CONTEMPORARY' ? 'bg-zinc-50' : ''}>
+                                <td className={`py-1.5 px-2 text-center text-zinc-500 ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>2</td>
+                                <td className={`py-1.5 px-2 font-medium ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>HP LaserJet 107a Printer</td>
+                                <td className={`py-1.5 px-2 text-center text-zinc-600 ${tpl === 'COMPACT_BILL' ? 'border-r border-black' : ''}`}>1 pcs</td>
+                                {tpl === 'AROGGA_PHARMACY' && <td className="py-1.5 px-1.5 text-right text-zinc-500">৳16,500</td>}
+                                <td className="py-1.5 px-2 text-right font-medium">৳ 16,500.00</td>
+                              </tr>
+                            </tbody>
+                          </table>
                         </div>
-                        <div className="text-right text-[10px] font-bold text-emerald-700">PAID</div>
-                      </div>
-                    ) : (
-                      <div className="flex justify-between items-start border-b border-slate-100 pb-2">
-                        <div className="flex items-center gap-2">
-                          {formData.logoUrl ? (
-                            <img src={formData.logoUrl} alt="Logo" className="h-8 w-auto object-contain" />
+
+                        {/* Breakdown styled per template */}
+                        <div className="flex justify-between items-start pt-1 text-[10px]">
+                          <div className="w-1/2 pr-2 text-[9px] text-zinc-500 italic">
+                            In Words: Seventeen Thousand Seven Hundred Sixty Taka Only
+                          </div>
+
+                          {tpl === 'SLATE_CONTEMPORARY' ? (
+                            <div className="w-1/2 bg-zinc-900 text-white rounded-lg p-2 space-y-1 text-right">
+                              <div className="flex justify-between text-zinc-400 text-[9px]">
+                                <span>Subtotal:</span>
+                                <span>৳ 17,760</span>
+                              </div>
+                              <div className="flex justify-between font-bold text-[11px] pt-1 border-t border-zinc-800" style={{ color: slateAccent }}>
+                                <span>Net Amount:</span>
+                                <span>৳ 17,760</span>
+                              </div>
+                            </div>
+                          ) : tpl === 'COMPACT_BILL' ? (
+                            <div className="w-1/2 border border-black p-1.5 space-y-0.5 text-right">
+                              <div className="flex justify-between text-zinc-700">
+                                <span>Subtotal:</span>
+                                <span>৳ 17,760.00</span>
+                              </div>
+                              <div className="flex justify-between font-bold border-t border-black pt-0.5">
+                                <span>Total:</span>
+                                <span>৳ 17,760.00</span>
+                              </div>
+                            </div>
                           ) : (
-                            <div className="border border-black px-1.5 py-0.5 text-[11px] font-black font-serif">
-                              {formData.name.split(' ').map(n => n[0]).join('').slice(0, 3) || 'WC'}
+                            <div
+                              className={`w-1/2 space-y-1 text-right ${tpl === 'CREATIVE_STUDIO' ? 'p-2 rounded-lg border' : ''}`}
+                              style={tpl === 'CREATIVE_STUDIO' ? { backgroundColor: activeInvoicePalette.lightBg, borderColor: activeInvoicePalette.borderColor } : undefined}
+                            >
+                              <div className="flex justify-between text-zinc-600">
+                                <span>Subtotal:</span>
+                                <span>৳ 17,760.00</span>
+                              </div>
+                              <div
+                                className="flex justify-between font-bold text-xs p-1 rounded"
+                                style={{ backgroundColor: activeInvoicePalette.lightBg, color: activeInvoicePalette.primary }}
+                              >
+                                <span>Total Amount:</span>
+                                <span>৳ 17,760.00</span>
+                              </div>
                             </div>
                           )}
-                          <div>
-                            <div className="font-bold font-serif text-sm uppercase">{formData.name}</div>
-                            <div className="text-[10px] text-zinc-600">Tel: {formData.phone}</div>
-                          </div>
                         </div>
 
-                        <div className="text-right">
-                          <div className="text-[10px] text-zinc-500">Date: 19/08/2026</div>
-                          <div className="text-lg font-serif font-bold text-black">INVOICE</div>
+                        {/* Footer */}
+                        <div className="border-t border-slate-100 pt-2 text-[9px] text-center text-zinc-500">
+                          {formData.invoiceFooter || 'Thank you for shopping with us!'}
                         </div>
                       </div>
-                    )}
-
-                    {/* Customer info */}
-                    <div className="space-y-1 text-[11px] bg-slate-50 p-2 rounded border border-slate-100">
-                      <div className="flex justify-between">
-                        <span className="text-zinc-500">Customer:</span>
-                        <span className="font-semibold text-black">Md. Kader (Gazipur)</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-zinc-500">Invoice No:</span>
-                        <span className="font-mono font-medium">INV-2026-0089</span>
-                      </div>
-                    </div>
-
-                    {/* Items Table Header with Active Theme Color */}
-                    <div className="rounded overflow-hidden border border-slate-200">
-                      <table className="w-full text-left border-collapse text-[10px]">
-                        <thead>
-                          <tr
-                            style={{ backgroundColor: activeInvoicePalette.primary, color: activeInvoicePalette.textColor }}
-                            className="font-bold"
-                          >
-                            <th className="py-1.5 px-2 text-center w-8">Sl</th>
-                            <th className="py-1.5 px-2">Item Name</th>
-                            <th className="py-1.5 px-2 text-center w-12">Qty</th>
-                            <th className="py-1.5 px-2 text-right w-16">Total</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
-                          <tr>
-                            <td className="py-1.5 px-2 text-center text-zinc-500">1</td>
-                            <td className="py-1.5 px-2 font-medium">E-LINK TONER 85A/78A</td>
-                            <td className="py-1.5 px-2 text-center text-zinc-600">2 pcs</td>
-                            <td className="py-1.5 px-2 text-right font-medium">৳ 1,260.00</td>
-                          </tr>
-                          <tr>
-                            <td className="py-1.5 px-2 text-center text-zinc-500">2</td>
-                            <td className="py-1.5 px-2 font-medium">HP LaserJet 107a Printer</td>
-                            <td className="py-1.5 px-2 text-center text-zinc-600">1 pcs</td>
-                            <td className="py-1.5 px-2 text-right font-medium">৳ 16,500.00</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Breakdown */}
-                    <div className="flex justify-between items-start pt-1 text-[10px]">
-                      <div className="w-1/2 pr-2 text-[9px] text-zinc-500 italic">
-                        In Words: Seventeen Thousand Seven Hundred Sixty Taka Only
-                      </div>
-
-                      <div className="w-1/2 space-y-1 text-right">
-                        <div className="flex justify-between text-zinc-600">
-                          <span>Subtotal:</span>
-                          <span>৳ 17,760.00</span>
-                        </div>
-                        <div
-                          className="flex justify-between font-bold text-xs p-1 rounded"
-                          style={{ backgroundColor: activeInvoicePalette.lightBg, color: activeInvoicePalette.primary }}
-                        >
-                          <span>Total Amount:</span>
-                          <span>৳ 17,760.00</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Footer */}
-                    <div className="border-t border-slate-100 pt-2 text-[9px] text-center text-zinc-500">
-                      {formData.invoiceFooter || 'Thank you for shopping with us!'}
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* Live Status indicator */}
                   <div className="mt-3 flex items-center justify-between text-xs px-2 text-slate-600 dark:text-slate-400">
@@ -2525,7 +2697,7 @@ export const SettingsView: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={handlePreviewSampleInvoice}
+                      onClick={() => handlePreviewSampleInvoice(true)}
                       className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
                     >
                       {language === 'bn' ? 'ফুল স্ক্রিন প্রিভিউ →' : 'Full Preview →'}
@@ -2540,7 +2712,7 @@ export const SettingsView: React.FC = () => {
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
-              onClick={handlePreviewSampleInvoice}
+              onClick={() => handlePreviewSampleInvoice(false)}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
             >
               <Eye className="w-4 h-4" />

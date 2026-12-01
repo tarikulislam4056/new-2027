@@ -28,6 +28,8 @@ import {
   ExpenseCategory,
   ExpenseVoucher,
   Employee,
+  EmployeeAttendance,
+  AttendanceStatus,
   AdvanceSalary,
   PayrollEntry,
   UserAccount,
@@ -92,7 +94,8 @@ import {
   initialWarrantyClaims,
 } from '../data/mockInitialData';
 import { getFirstAllowedTab, isTabAllowed } from '../utils/permissions';
-import { isExpiredDate, normalizeDateToISO } from '../utils/dateUtils';
+import { isExpiredDate, normalizeDateToISO, getLocalDateString } from '../utils/dateUtils';
+import { formatWalletTransferLabel } from '../utils/walletHelpers';
 import { getCachedClientDeviceInfo, fetchClientDeviceInfo, ClientDeviceInfo } from '../utils/clientDevice';
 import {
   getBaseQuantity,
@@ -342,6 +345,7 @@ interface AppContextType {
   expiredReturnLogs: ExpiredReturnLog[];
   installmentSchemes: InstallmentScheme[];
   employees: Employee[];
+  employeeAttendances: EmployeeAttendance[];
   advanceSalaries: AdvanceSalary[];
   payrollHistory: PayrollEntry[];
   expenseCategories: ExpenseCategory[];
@@ -369,6 +373,7 @@ interface AppContextType {
   addProduct: (product: Omit<Product, 'id' | 'createdAt'>) => Product;
   updateProduct: (id: string, updates: Partial<Product>) => void;
   deleteProduct: (id: string, force?: boolean) => void;
+  deleteProductsBulk: (ids: string[]) => void;
   deleteAllProducts: () => void;
   deletedProductIds: string[];
   updateProductBatches: (productId: string, batches: ProductBatch[]) => void;
@@ -624,6 +629,9 @@ interface AppContextType {
     paymentDate?: string;
   }) => boolean;
   processMonthlyPayroll: (monthStr: string, walletId: string) => void;
+  saveEmployeeAttendance: (data: { employeeId: string; date: string; status: AttendanceStatus; note?: string }) => void;
+  markBulkAttendance: (date: string, status: AttendanceStatus, note?: string, employeeIds?: string[]) => void;
+  deleteEmployeeAttendance: (id: string) => void;
 
   // Actions - Users & Roles
   addUser: (user: Omit<UserAccount, 'id'>) => void;
@@ -989,11 +997,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setParties: React.Dispatch<React.SetStateAction<Party[]>> = useCallback(action => {
     _setParties(prev => sanitizeParties(typeof action === 'function' ? action(prev) : action));
   }, []);
-  const [wallets, _setWallets] = useState<Wallet[]>(() =>
-    sanitizeWallets(getPersistedData('wallets', initialWallets))
-  );
+  const [wallets, _setWallets] = useState<Wallet[]>(() => {
+    const loaded = sanitizeWallets(getPersistedData('wallets', initialWallets));
+    return loaded.length > 0 ? loaded : initialWallets;
+  });
   const setWallets: React.Dispatch<React.SetStateAction<Wallet[]>> = useCallback(action => {
-    _setWallets(prev => sanitizeWallets(typeof action === 'function' ? action(prev) : action));
+    _setWallets(prev => {
+      const resolved = typeof action === 'function' ? action(prev) : action;
+      const sanitized = sanitizeWallets(resolved);
+      return sanitized.length > 0 ? sanitized : prev;
+    });
   }, []);
   const [saleInvoices, setSaleInvoices] = useState<SaleInvoice[]>(() => getPersistedData('saleInvoices', initialSaleInvoices));
   const [deletedSaleInvoices, setDeletedSaleInvoices] = useState<DeletedSaleInvoice[]>(() => getPersistedData('deletedSaleInvoices', initialDeletedSaleInvoices));
@@ -2064,6 +2077,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [installmentSchemes, setInstallmentSchemes] = useState<InstallmentScheme[]>(() => getPersistedData('installmentSchemes', initialInstallmentSchemes));
   const [employees, setEmployees] = useState<Employee[]>(() => getPersistedData('employees', initialEmployees));
+  const [employeeAttendances, setEmployeeAttendances] = useState<EmployeeAttendance[]>(() => getPersistedData('employeeAttendances', []));
   const [advanceSalaries, setAdvanceSalaries] = useState<AdvanceSalary[]>(() => getPersistedData('advanceSalaries', initialAdvanceSalaries));
   const [payrollHistory, setPayrollHistory] = useState<PayrollEntry[]>(() => getPersistedData('payrollHistory', initialPayrollHistory));
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>(() => getPersistedData('expenseCategories', initialExpenseCategories));
@@ -2597,6 +2611,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'expiredReturnLogs',
       'installmentSchemes',
       'employees',
+      'employeeAttendances',
       'advanceSalaries',
       'payrollHistory',
       'expenseCategories',
@@ -2651,6 +2666,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         expiredReturnLogs,
         installmentSchemes,
         employees,
+        employeeAttendances,
         advanceSalaries,
         payrollHistory,
         expenseCategories,
@@ -2703,6 +2719,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           parties.length > 0 ||
           expenseVouchers.length > 0 ||
           salesOrders.length > 0 ||
+          cashAdjustments.length > 0 ||
           dayBookEntries.length > 0;
       }
 
@@ -2753,6 +2770,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     expiredReturnLogs,
     installmentSchemes,
     employees,
+    employeeAttendances,
     advanceSalaries,
     payrollHistory,
     expenseCategories,
@@ -2778,6 +2796,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (hasReconciledOrphanCashRef.current) return;
     if (!isLoggedIn || !hasAppliedServerSnapshotRef.current) return;
     hasReconciledOrphanCashRef.current = true;
+    if (hasUnsyncedChangesRef.current) return;
     const hasPositiveBalance = wallets.some(w => Number(w.balance || 0) > 0);
     if (
       hasPositiveBalance &&
@@ -2810,6 +2829,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // -------------------------------------------------------------
   const [isSyncingWithServer, setIsSyncingWithServer] = useState(false);
   const lastPushTimeRef = useRef<number>(0);
+  const lastLocalMutationTimeRef = useRef<number>(0);
+  const incomingSyncSeqRef = useRef<number>(0);
   // Start epoch at 0 on fresh boot/login so initial cPanel/server pull is never skipped by stale client clock cache
   const lastServerUpdatedEpochRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(false);
@@ -2826,6 +2847,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         parties.length > 0 ||
         expenseVouchers.length > 0 ||
         salesOrders.length > 0 ||
+        cashAdjustments.length > 0 ||
         dayBookEntries.length > 0)
   );
   const hasUnsyncedChangesRef = useRef<boolean>(
@@ -2851,6 +2873,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
   const [serverSyncStatus, setServerSyncStatus] = useState<{ success: boolean; message: string; timestamp?: string } | null>(null);
+
+  const markLocalStateMutated = () => {
+    const now = Date.now();
+    isIncomingSyncRef.current = false;
+    lastPushTimeRef.current = now;
+    lastLocalMutationTimeRef.current = now;
+    hasLocalPersistedSnapshotRef.current = true;
+    hasUnsyncedChangesRef.current = true;
+    try {
+      localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'true');
+    } catch {}
+  };
 
   const autoSyncIntervalSeconds = companySettings.autoSyncIntervalSeconds || 30;
   const isAutoSyncEnabled = companySettings.autoSyncEnabled !== false;
@@ -3009,6 +3043,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (Array.isArray(data.expiredReturnLogs)) setExpiredReturnLogs(data.expiredReturnLogs);
         if (Array.isArray(data.installmentSchemes)) setInstallmentSchemes(data.installmentSchemes);
         if (Array.isArray(data.employees)) setEmployees(data.employees);
+        if (Array.isArray(data.employeeAttendances)) setEmployeeAttendances(data.employeeAttendances);
         if (Array.isArray(data.advanceSalaries)) setAdvanceSalaries(data.advanceSalaries);
         if (Array.isArray(data.payrollHistory)) setPayrollHistory(data.payrollHistory);
         if (Array.isArray(data.expenseCategories)) setExpenseCategories(data.expenseCategories);
@@ -3356,6 +3391,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsSyncingWithServer(true);
     }
     const pushTimestamp = Date.now();
+    const pushStartMutationTime = lastLocalMutationTimeRef.current;
     lastPushTimeRef.current = pushTimestamp;
 
     try {
@@ -3380,6 +3416,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         expiredReturnLogs: latest.expiredReturnLogs ?? expiredReturnLogs,
         installmentSchemes: latest.installmentSchemes ?? installmentSchemes,
         employees: latest.employees ?? employees,
+        employeeAttendances: latest.employeeAttendances ?? employeeAttendances,
         advanceSalaries: latest.advanceSalaries ?? advanceSalaries,
         payrollHistory: latest.payrollHistory ?? payrollHistory,
         expenseCategories: latest.expenseCategories ?? expenseCategories,
@@ -3439,13 +3476,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (json && json.success) {
         const confirmedEpoch = Number(json.lastUpdatedEpoch) || pushTimestamp;
         lastServerUpdatedEpochRef.current = confirmedEpoch;
-        lastSyncedDigestRef.current = fullDigest;
-        collectionDigestsRef.current = perKey;
-        hasUnsyncedChangesRef.current = false;
         try {
-          localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'false');
           localStorage.setItem('DOKANPRO_LAST_SERVER_EPOCH', String(confirmedEpoch));
         } catch {}
+
+        // Only mark state fully synced if no new local mutation occurred while this push was in flight
+        if (lastLocalMutationTimeRef.current === pushStartMutationTime) {
+          lastSyncedDigestRef.current = fullDigest;
+          collectionDigestsRef.current = perKey;
+          hasUnsyncedChangesRef.current = false;
+          try {
+            localStorage.setItem('DOKANPRO_HAS_UNSYNCED_CHANGES', 'false');
+          } catch {}
+        }
         const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         setLastServerSyncTime(now);
         try {
@@ -3514,6 +3557,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (Array.isArray(data.parties) && data.parties.length > 0) ||
       (Array.isArray(data.expenseVouchers) && data.expenseVouchers.length > 0) ||
       (Array.isArray(data.salesOrders) && data.salesOrders.length > 0) ||
+      (Array.isArray(data.cashAdjustments) && data.cashAdjustments.length > 0) ||
       (Array.isArray(data.dayBookEntries) && data.dayBookEntries.length > 0);
 
     // Anti-Wipe Guard: ONLY restore server from local when THIS device is actively logged in with pending local edits
@@ -3561,6 +3605,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hasNewIncomingEntries = true;
     }
 
+    // Skip stale snapshots that predate our latest applied/pushed epoch when not forced
+    if (
+      hasAppliedServerSnapshotRef.current &&
+      !forceAuthoritative &&
+      serverEpoch > 0 &&
+      lastServerUpdatedEpochRef.current > 0 &&
+      serverEpoch < lastServerUpdatedEpochRef.current &&
+      quiet
+    ) {
+      return usersRef.current;
+    }
+
     // Skip identical snapshot ONLY if we already applied a server snapshot in this session and exact epoch matches
     if (
       hasAppliedServerSnapshotRef.current &&
@@ -3573,6 +3629,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return usersRef.current;
     }
 
+    incomingSyncSeqRef.current += 1;
+    const currentSyncSeq = incomingSyncSeqRef.current;
     isIncomingSyncRef.current = true;
 
     // Server/cPanel is strictly authoritative on login, when logged out, or whenever no unsynced local edits exist
@@ -3663,6 +3721,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setExpiredReturnLogs(Array.isArray(data.expiredReturnLogs) ? data.expiredReturnLogs : []);
       setInstallmentSchemes(Array.isArray(data.installmentSchemes) ? data.installmentSchemes : []);
       setEmployees(Array.isArray(data.employees) ? data.employees : []);
+      setEmployeeAttendances(Array.isArray(data.employeeAttendances) ? data.employeeAttendances : []);
       setAdvanceSalaries(Array.isArray(data.advanceSalaries) ? data.advanceSalaries : []);
       setPayrollHistory(Array.isArray(data.payrollHistory) ? data.payrollHistory : []);
       setExpenseCategories(Array.isArray(data.expenseCategories) ? data.expenseCategories : initialExpenseCategories);
@@ -3709,22 +3768,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (Array.isArray(data.parties)) {
         setParties(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.parties) : data.parties, 'parties'));
       }
-      if (Array.isArray(data.wallets) && data.wallets.length > 0) {
-        const shouldZeroPulledWallets = hasOnlyZeroCashInSources({
-          deletedEntityIds: mergedDeletedEntityMap,
-          deletedSaleInvoices: Array.isArray(data.deletedSaleInvoices) ? data.deletedSaleInvoices : curDeletedSales,
-          saleInvoices: Array.isArray(data.saleInvoices) ? data.saleInvoices : curSales,
-          cashAdjustments: Array.isArray(data.cashAdjustments) ? data.cashAdjustments : curCashAdjustments,
-          installmentSchemes: Array.isArray(data.installmentSchemes) ? data.installmentSchemes : curInstallments,
-          purchaseReturns: Array.isArray(data.purchaseReturns) ? data.purchaseReturns : curPurchaseReturns,
-          dayBookEntries: Array.isArray(data.dayBookEntries) ? data.dayBookEntries : curDayBook,
-        });
-        setWallets(prev => {
-          const mergedW = filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.wallets) : data.wallets, 'wallets');
-          return shouldZeroPulledWallets ? mergedW.map(w => ({ ...w, balance: 0 })) : mergedW;
-        });
-      }
-
       const mergedSalesList: SaleInvoice[] = Array.isArray(data.saleInvoices)
         ? dedupeById(
             (shouldMergeLocal ? mergeEntitiesById(curSales, data.saleInvoices) : data.saleInvoices) as SaleInvoice[]
@@ -3732,6 +3775,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             inv => !allDeletedSaleIds.has(String(inv.id)) && (!inv.invoiceNumber || !allDeletedSaleIds.has(String(inv.invoiceNumber)))
           )
         : curSales;
+
+      const mergedDeletedSalesList: DeletedSaleInvoice[] = Array.isArray(data.deletedSaleInvoices)
+        ? filterByTombstone(
+            shouldMergeLocal ? mergeEntitiesById(curDeletedSales, data.deletedSaleInvoices) : data.deletedSaleInvoices,
+            'deletedSaleInvoices'
+          )
+        : curDeletedSales;
+
+      const mergedPurchaseReturnsList: PurchaseReturn[] = Array.isArray(data.purchaseReturns)
+        ? filterByTombstone(
+            shouldMergeLocal ? mergeEntitiesById(curPurchaseReturns, data.purchaseReturns) : data.purchaseReturns,
+            'purchaseReturns'
+          )
+        : curPurchaseReturns;
+
+      const mergedInstallmentsList: InstallmentScheme[] = Array.isArray(data.installmentSchemes)
+        ? filterByTombstone(
+            shouldMergeLocal ? mergeEntitiesById(curInstallments, data.installmentSchemes) : data.installmentSchemes,
+            'installmentSchemes'
+          )
+        : curInstallments;
+
+      const mergedCashAdjustmentsList: CashAdjustment[] = Array.isArray(data.cashAdjustments)
+        ? filterByTombstone(
+            shouldMergeLocal ? mergeEntitiesById(curCashAdjustments, data.cashAdjustments) : data.cashAdjustments,
+            'cashAdjustments'
+          )
+        : curCashAdjustments;
+
+      const mergedPurchasesList: PurchaseInvoice[] = Array.isArray(data.purchaseInvoices)
+        ? dedupeById(
+            (shouldMergeLocal ? mergeEntitiesById(curPurchases, data.purchaseInvoices) : data.purchaseInvoices) as PurchaseInvoice[]
+          ).filter(
+            inv => !allDeletedPurchaseIds.has(String(inv.id)) && (!inv.billNumber || !allDeletedPurchaseIds.has(String(inv.billNumber)))
+          )
+        : curPurchases;
+
+      const mergedDayBookList: DayBookEntry[] = Array.isArray(data.dayBookEntries)
+        ? dedupeTransactionDayBookEntries(
+            filterByTombstone<DayBookEntry>(
+              shouldMergeLocal
+                ? mergeEntitiesById(curDayBook, data.dayBookEntries as DayBookEntry[])
+                : (data.dayBookEntries as DayBookEntry[]),
+              'dayBookEntries'
+            ),
+            mergedSalesList,
+            mergedPurchasesList
+          ).cleaned
+        : curDayBook;
+
+      if (Array.isArray(data.wallets) && data.wallets.length > 0) {
+        const shouldZeroPulledWallets =
+          !shouldMergeLocal &&
+          hasOnlyZeroCashInSources({
+            deletedEntityIds: mergedDeletedEntityMap,
+            deletedSaleInvoices: mergedDeletedSalesList,
+            saleInvoices: mergedSalesList,
+            cashAdjustments: mergedCashAdjustmentsList,
+            installmentSchemes: mergedInstallmentsList,
+            purchaseReturns: mergedPurchaseReturnsList,
+            dayBookEntries: mergedDayBookList,
+          });
+        setWallets(prev => {
+          const mergedW = filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.wallets) : data.wallets, 'wallets');
+          return shouldZeroPulledWallets ? mergedW.map(w => ({ ...w, balance: 0 })) : mergedW;
+        });
+      }
 
       if (Array.isArray(data.saleInvoices)) {
         setSaleInvoices(prev => {
@@ -3749,14 +3859,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (Array.isArray(data.saleReturns)) {
         setSaleReturns(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.saleReturns) : data.saleReturns, 'saleReturns'));
       }
-
-      const mergedPurchasesList: PurchaseInvoice[] = Array.isArray(data.purchaseInvoices)
-        ? dedupeById(
-            (shouldMergeLocal ? mergeEntitiesById(curPurchases, data.purchaseInvoices) : data.purchaseInvoices) as PurchaseInvoice[]
-          ).filter(
-            inv => !allDeletedPurchaseIds.has(String(inv.id)) && (!inv.billNumber || !allDeletedPurchaseIds.has(String(inv.billNumber)))
-          )
-        : curPurchases;
 
       if (Array.isArray(data.purchaseInvoices)) {
         setPurchaseInvoices(prev => {
@@ -3791,6 +3893,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       if (Array.isArray(data.employees)) {
         setEmployees(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.employees) : data.employees, 'employees'));
+      }
+      if (Array.isArray(data.employeeAttendances)) {
+        setEmployeeAttendances(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.employeeAttendances) : data.employeeAttendances, 'employeeAttendances'));
       }
       if (Array.isArray(data.advanceSalaries)) {
         setAdvanceSalaries(prev => filterByTombstone(shouldMergeLocal ? mergeEntitiesById(prev, data.advanceSalaries) : data.advanceSalaries, 'advanceSalaries'));
@@ -3874,7 +3979,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Reset incoming flag right after React finishes committing this batch so subsequent local edits are never ignored
     setTimeout(() => {
-      isIncomingSyncRef.current = false;
+      if (incomingSyncSeqRef.current === currentSyncSeq) {
+        isIncomingSyncRef.current = false;
+      }
     }, 200);
 
     const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -3950,6 +4057,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
+    const pullStartMutationTime = lastLocalMutationTimeRef.current;
+    const pullStartPushTime = lastPushTimeRef.current;
+
     isPullingRef.current = true;
     if (!quiet) {
       setIsSyncingWithServer(true);
@@ -3963,6 +4073,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!quiet) {
           showToast(language === 'bn' ? 'সার্ভার থেকে ডাটা পুল করা যায়নি।' : 'Failed to pull data from server.', 'warning');
         }
+        return false;
+      }
+
+      // Discard stale background pull if user mutated or pushed state while request was in flight
+      if (
+        !forceAuthoritative &&
+        (lastLocalMutationTimeRef.current !== pullStartMutationTime ||
+          lastPushTimeRef.current !== pullStartPushTime)
+      ) {
         return false;
       }
 
@@ -4340,6 +4459,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     expiredReturnLogs,
     installmentSchemes,
     employees,
+    employeeAttendances,
     advanceSalaries,
     payrollHistory,
     expenseCategories,
@@ -4621,6 +4741,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       language === 'bn' 
         ? `পণ্য (${prod.name}) সফলভাবে ডিলিট করা হয়েছে।` 
         : `Product '${prod.name}' deleted successfully.`, 
+      'info'
+    );
+  };
+
+  const deleteProductsBulk = (ids: string[]) => {
+    const cleanIds = Array.from(new Set((ids || []).filter(Boolean)));
+    if (cleanIds.length === 0) return;
+
+    const idSet = new Set(cleanIds);
+    const targetProducts = products.filter(p => idSet.has(p.id));
+    if (targetProducts.length === 0) return;
+
+    const targetIds = targetProducts.map(p => p.id);
+    const targetIdSet = new Set(targetIds);
+
+    setDeletedProductIds(prev => {
+      const updated = Array.from(new Set([...prev, ...targetIds]));
+      try {
+        localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+    recordDeletedTombstones('products', targetIds);
+
+    setProducts(prev => prev.filter(p => !targetIdSet.has(p.id)));
+    setTimeout(() => {
+      triggerServerPush(undefined, true);
+    }, 100);
+
+    const nowStr = formatDeletionTimestamp();
+    const count = targetProducts.length;
+
+    if (isAdminUser()) {
+      archiveAdminDeletion(
+        targetProducts.map(prod => ({
+          entityType: 'PRODUCT',
+          sourceTable: 'products',
+          recordId: prod.id,
+          referenceNo: prod.sku || prod.barcode || '',
+          title: `Product '${prod.name}' (Bulk Select Delete)`,
+          amount: Number(prod.salesPrice || prod.purchasePrice || 0),
+          reason: `Selected ${count} products deleted by Admin`,
+          snapshot: prod,
+        }))
+      );
+      showToast(
+        language === 'bn'
+          ? `অ্যাডমিন ডিলিট: নির্বাচিত ${count}টি পণ্য সফটওয়্যার থেকে মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।`
+          : `Admin Delete: ${count} selected products removed from software and saved to admin_deleted_records.sql.`,
+        'info'
+      );
+      return;
+    }
+
+    logActivity({
+      actionType: 'DELETE',
+      title: `Bulk Deleted ${count} Products`,
+      description: `User '${currentUser?.fullName || 'User'}' (${currentUser?.role || 'STAFF'}) deleted ${count} selected products on ${nowStr}.`,
+      severity: 'danger',
+      targetId: targetIds.join(','),
+      targetName: `${count} Selected Products`,
+    });
+
+    showToast(
+      language === 'bn'
+        ? `নির্বাচিত ${count}টি পণ্য সফলভাবে ডিলিট করা হয়েছে।`
+        : `${count} selected products deleted successfully.`,
       'info'
     );
   };
@@ -10321,12 +10508,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Cash Adjustments & Wallets
   // -------------------------------------------------------------
   const addCashAdjustment = (adjData: Omit<CashAdjustment, 'id' | 'voucherNo' | 'createdAt'>) => {
-    const voucherNo = `CADJ-2026-${100 + cashAdjustments.length + 1}`;
-    const today = new Date().toISOString().split('T')[0];
-    const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
-    const targetWallet = wallets.find(w => w.id === adjData.walletId);
-
-    if (!adjData.amount || Number(adjData.amount) <= 0) {
+    const numAmount = Number(adjData.amount);
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
       showToast(
         language === 'bn' ? 'টাকার পরিমাণ ০-এর বেশি হতে হবে!' : 'Amount must be greater than 0!',
         'error'
@@ -10334,61 +10517,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    const targetIdx = resolveWalletIndex(wallets, adjData.walletId, adjData.walletName);
+    const targetWallet = targetIdx >= 0 ? wallets[targetIdx] : undefined;
+    if (!targetWallet) {
+      showToast(
+        language === 'bn' ? 'সঠিক ক্যাশ বা ওয়ালেট অ্যাকাউন্ট পাওয়া যায়নি!' : 'Target wallet not found!',
+        'error'
+      );
+      return;
+    }
+
     if (adjData.type === 'CASH_WITHDRAW') {
-      if (!targetWallet) {
-        showToast(
-          language === 'bn' ? 'সঠিক ওয়ালেট পাওয়া যায়নি!' : 'Wallet not found!',
-          'error'
-        );
-        return;
-      }
-      if (targetWallet.balance < adjData.amount) {
+      const currentBal = Number(targetWallet.balance || 0);
+      if (currentBal < numAmount) {
         showToast(
           language === 'bn'
-            ? `ওয়ালেটে পর্যাপ্ত টাকা নেই! (${targetWallet.name} ব্যালেন্স: ৳${targetWallet.balance}, উত্তোলন প্রয়োজন: ৳${adjData.amount})`
-            : `Insufficient wallet balance in ${targetWallet.name}! Balance: ৳${targetWallet.balance}, Withdrawal required: ৳${adjData.amount}`,
+            ? `ওয়ালেটে পর্যাপ্ত টাকা নেই! (${targetWallet.name} ব্যালেন্স: ৳${currentBal}, উত্তোলন প্রয়োজন: ৳${numAmount})`
+            : `Insufficient wallet balance in ${targetWallet.name}! Balance: ৳${currentBal}, Withdrawal required: ৳${numAmount}`,
           'error'
         );
         return;
       }
     }
 
+    const voucherNo = `CADJ-2026-${100 + cashAdjustments.length + 1}`;
+    const today = getLocalDateString();
+    const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
+
     const newAdj: CashAdjustment = {
       ...adjData,
+      walletId: targetWallet.id,
+      walletName: targetWallet.name,
+      amount: numAmount,
+      date: adjData.date || today,
       id: `cadj-${Date.now()}`,
       voucherNo,
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${today} ${nowTime}`,
     };
 
-    // Update wallet balance (never below 0)
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === adjData.walletId) {
-          return {
-            ...w,
-            balance:
-              adjData.type === 'CASH_ADD'
-                ? Number((w.balance + adjData.amount).toFixed(2))
-                : Math.max(0, Number((w.balance - adjData.amount).toFixed(2))),
-          };
-        }
-        return w;
-      })
-    );
+    // Mark local state mutated synchronously BEFORE updating state so background pulls or 200ms sync guards never wipe Cash Add (+)
+    markLocalStateMutated();
+
+    // Update target wallet balance (updates Cash In Hand immediately; never below 0)
+    setWallets(prev => {
+      if (adjData.type === 'CASH_ADD') {
+        return creditAmountToWallets(prev, numAmount, targetWallet.id, targetWallet.name);
+      }
+      const idx = resolveWalletIndex(prev, targetWallet.id, targetWallet.name);
+      if (idx < 0) return prev;
+      return prev.map((w, i) =>
+        i === idx
+          ? {
+              ...w,
+              balance: Math.max(0, Number((Number(w.balance || 0) - numAmount).toFixed(2))),
+            }
+          : w
+      );
+    });
 
     // Day Book entry
     const dbEntry: DayBookEntry = {
       id: `db-${Date.now()}`,
       voucherNo,
-      date: adjData.date,
+      date: adjData.date || today,
       type: adjData.type === 'CASH_ADD' ? 'CASH_ADD' : 'CASH_WITHDRAW',
       flow: adjData.type === 'CASH_ADD' ? 'IN' : 'OUT',
       partyName: adjData.authorizedBy || 'Internal Owner',
       partyType: 'INTERNAL',
-      amount: adjData.amount,
-      walletId: adjData.walletId,
-      walletName: targetWallet?.name || 'Cash',
+      amount: numAmount,
+      walletId: targetWallet.id,
+      walletName: targetWallet.name,
       referenceNo: voucherNo,
       remarks: `Cash Adjustment [${adjData.type === 'CASH_ADD' ? 'Add' : 'Withdraw'}]: ${adjData.reason}`,
       createdBy: currentUser?.id || 'usr-1',
@@ -10405,14 +10604,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const adjustCash = (data: { walletId: string; type: 'ADD' | 'WITHDRAW'; amount: number; reason: string }) => {
+    const targetIdx = resolveWalletIndex(wallets, data.walletId);
+    const targetWallet = targetIdx >= 0 ? wallets[targetIdx] : undefined;
     addCashAdjustment({
-      walletId: data.walletId,
-      walletName: wallets.find(w => w.id === data.walletId)?.name || 'Cash',
+      walletId: targetWallet?.id || data.walletId,
+      walletName: targetWallet?.name || 'Cash',
       type: data.type === 'ADD' ? 'CASH_ADD' : 'CASH_WITHDRAW',
-      amount: data.amount,
+      amount: Number(data.amount),
       reason: data.reason,
-      date: new Date().toISOString().split('T')[0],
-      authorizedBy: currentUser.fullName,
+      date: getLocalDateString(),
+      authorizedBy: currentUser?.fullName || 'Admin',
     });
   };
 
@@ -10420,32 +10621,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const adj = cashAdjustments.find(a => a.id === id);
     if (!adj) return;
 
-    const targetWallet = wallets.find(w => w.id === adj.walletId);
-    if (adj.type === 'CASH_ADD' && targetWallet && targetWallet.balance < adj.amount) {
+    const adjAmount = Number(adj.amount || 0);
+    const targetIdx = resolveWalletIndex(wallets, adj.walletId, adj.walletName);
+    const targetWallet = targetIdx >= 0 ? wallets[targetIdx] : undefined;
+    if (adj.type === 'CASH_ADD' && targetWallet && Number(targetWallet.balance || 0) < adjAmount) {
       showToast(
         language === 'bn'
-          ? `এই এন্ট্রি মুছে ফেলা যাবে না কারণ ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই! (ব্যালেন্স: ৳${targetWallet.balance}, বাদ দিতে হবে: ৳${adj.amount})`
-          : `Cannot delete entry as wallet balance is insufficient! (Balance: ৳${targetWallet.balance}, Needed: ৳${adj.amount})`,
+          ? `এই এন্ট্রি মুছে ফেলা যাবে না কারণ ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই! (ব্যালেন্স: ৳${targetWallet.balance}, বাদ দিতে হবে: ৳${adjAmount})`
+          : `Cannot delete entry as wallet balance is insufficient! (Balance: ৳${targetWallet.balance}, Needed: ৳${adjAmount})`,
         'error'
       );
       return;
     }
 
+    markLocalStateMutated();
+
     // Revert wallet balance (never below 0)
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === adj.walletId) {
-          return {
-            ...w,
-            balance:
-              adj.type === 'CASH_ADD'
-                ? Math.max(0, Number((w.balance - adj.amount).toFixed(2)))
-                : Number((w.balance + adj.amount).toFixed(2)),
-          };
-        }
-        return w;
-      })
-    );
+    setWallets(prev => {
+      if (adj.type === 'CASH_ADD') {
+        const idx = resolveWalletIndex(prev, adj.walletId, adj.walletName);
+        if (idx < 0) return prev;
+        return prev.map((w, i) =>
+          i === idx
+            ? {
+                ...w,
+                balance: Math.max(0, Number((Number(w.balance || 0) - adjAmount).toFixed(2))),
+              }
+            : w
+        );
+      }
+      return creditAmountToWallets(prev, adjAmount, adj.walletId, adj.walletName);
+    });
 
     // Remove from cashAdjustments
     setCashAdjustments(prev => prev.filter(a => a.id !== id));
@@ -10515,6 +10721,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `w-${Date.now()}`,
       createdBy: currentUser?.id || 'usr-1',
     };
+    markLocalStateMutated();
     setWallets(prev => [...prev, newWallet]);
 
     if (safeBalance > 0) {
@@ -10555,6 +10762,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
+    markLocalStateMutated();
     setWallets(prev =>
       prev.map(w =>
         w.id === id
@@ -10596,6 +10804,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    markLocalStateMutated();
     setWallets(prev => prev.filter(w => w.id !== id));
     recordDeletedTombstones('wallets', [id]);
     if (isAdminUser()) {
@@ -10633,6 +10842,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    markLocalStateMutated();
     setWallets(prev =>
       prev.map(w => {
         if (w.id === fromWalletId) return { ...w, balance: Math.max(0, Number((w.balance - amount).toFixed(2))) };
@@ -10641,9 +10851,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateString();
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
     const voucherNo = `TRF-2026-${Date.now().toString().slice(-4)}`;
+    const fromLabel = formatWalletTransferLabel(fromW);
+    const toLabel = formatWalletTransferLabel(toW);
 
     const dbEntry: DayBookEntry = {
       id: `db-${Date.now()}`,
@@ -10651,13 +10863,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: today,
       type: 'WALLET_TRANSFER',
       flow: 'IN',
-      partyName: `${fromW.name} ➔ ${toW.name}`,
+      partyName: `${fromLabel} ➔ ${toLabel}`,
       partyType: 'INTERNAL',
       amount,
       walletId: toWalletId,
       walletName: toW.name,
       referenceNo: voucherNo,
-      remarks: `Funds transfer from ${fromW.name} to ${toW.name}. ${notes || ''}`,
+      remarks: `Funds transfer from ${fromLabel} to ${toLabel}. ${notes || ''}`.trim(),
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${today} ${nowTime}`,
     };
@@ -10665,8 +10877,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     showToast(
       language === 'bn'
-        ? `${formatCurrency(amount)} ফান্ড ট্রান্সফার সফল হয়েছে।`
-        : `Transferred ${formatCurrency(amount)} from ${fromW.name} to ${toW.name}`
+        ? `${formatCurrency(amount)} ফান্ড ট্রান্সফার সফল হয়েছে (${fromLabel} ➔ ${toLabel})।`
+        : `Transferred ${formatCurrency(amount)} from ${fromLabel} to ${toLabel}`
     );
   };
 
@@ -11503,6 +11715,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const saveEmployeeAttendance = (data: {
+    employeeId: string;
+    date: string;
+    status: AttendanceStatus;
+    note?: string;
+  }) => {
+    const emp = employees.find(e => e.id === data.employeeId);
+    if (!emp) return;
+    const cleanDate = (data.date || getLocalDateString()).slice(0, 10);
+    const month = cleanDate.slice(0, 7);
+    const attId = `att-${emp.id}-${cleanDate}`;
+    const trimmedNote = (data.note || '').trim();
+    const nowStamp = `${getLocalDateString()} ${new Date().toLocaleTimeString('en-US', { hour12: false })}`;
+
+    setEmployeeAttendances(prev => {
+      const existingIndex = prev.findIndex(
+        a => a.id === attId || (a.employeeId === emp.id && a.date === cleanDate)
+      );
+      const record: EmployeeAttendance = {
+        id: attId,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        employeeCode: emp.employeeCode,
+        date: cleanDate,
+        month,
+        status: data.status,
+        note: data.status === 'ABSENT' ? trimmedNote : (trimmedNote || ''),
+        updatedAt: nowStamp,
+        updatedBy: currentUser?.id || 'usr-1',
+        createdBy: existingIndex >= 0 ? (prev[existingIndex].createdBy || currentUser?.id || 'usr-1') : (currentUser?.id || 'usr-1'),
+      };
+      if (existingIndex >= 0) {
+        const next = [...prev];
+        next[existingIndex] = record;
+        return next;
+      }
+      return [record, ...prev];
+    });
+
+    showToast(
+      language === 'bn'
+        ? data.status === 'ABSENT'
+          ? `${emp.name}-কে ${cleanDate} তারিখে অনুপস্থিত হিসেবে সংরক্ষণ করা হয়েছে।`
+          : `${emp.name}-কে ${cleanDate} তারিখে উপস্থিত হিসেবে সংরক্ষণ করা হয়েছে।`
+        : `${emp.name} marked ${data.status === 'ABSENT' ? 'Absent' : 'Present'} for ${cleanDate}.`,
+      data.status === 'ABSENT' ? 'info' : 'success'
+    );
+  };
+
+  const markBulkAttendance = (date: string, status: AttendanceStatus, note?: string, employeeIds?: string[]) => {
+    const cleanDate = (date || getLocalDateString()).slice(0, 10);
+    const month = cleanDate.slice(0, 7);
+    const nowStamp = `${getLocalDateString()} ${new Date().toLocaleTimeString('en-US', { hour12: false })}`;
+    const targetEmps = employees.filter(
+      e => e.status === 'ACTIVE' && (!employeeIds || employeeIds.length === 0 || employeeIds.includes(e.id))
+    );
+    if (targetEmps.length === 0) {
+      showToast(language === 'bn' ? 'কোনো সক্রিয় কর্মচারী নেই!' : 'No active employees found!', 'warning');
+      return;
+    }
+
+    setEmployeeAttendances(prev => {
+      const next = [...prev];
+      targetEmps.forEach(emp => {
+        const attId = `att-${emp.id}-${cleanDate}`;
+        const idx = next.findIndex(a => a.id === attId || (a.employeeId === emp.id && a.date === cleanDate));
+        const record: EmployeeAttendance = {
+          id: attId,
+          employeeId: emp.id,
+          employeeName: emp.name,
+          employeeCode: emp.employeeCode,
+          date: cleanDate,
+          month,
+          status,
+          note: status === 'ABSENT' ? (note || '').trim() : '',
+          updatedAt: nowStamp,
+          updatedBy: currentUser?.id || 'usr-1',
+          createdBy: idx >= 0 ? (next[idx].createdBy || currentUser?.id || 'usr-1') : (currentUser?.id || 'usr-1'),
+        };
+        if (idx >= 0) {
+          next[idx] = record;
+        } else {
+          next.unshift(record);
+        }
+      });
+      return next;
+    });
+
+    showToast(
+      language === 'bn'
+        ? `${cleanDate} তারিখে ${targetEmps.length} জন কর্মচারীকে ${status === 'PRESENT' ? 'উপস্থিত' : 'অনুপস্থিত'} হিসেবে সেভ করা হয়েছে।`
+        : `Marked ${targetEmps.length} employees ${status === 'PRESENT' ? 'Present' : 'Absent'} for ${cleanDate}.`,
+      'success'
+    );
+  };
+
+  const deleteEmployeeAttendance = (id: string) => {
+    setEmployeeAttendances(prev => prev.filter(a => a.id !== id));
+    recordDeletedTombstones('employeeAttendances', [id]);
+    showToast(language === 'bn' ? 'উপস্থিতির রেকর্ড মুছে ফেলা হয়েছে।' : 'Attendance record deleted.', 'info');
+  };
+
   // -------------------------------------------------------------
   // Users & Settings
   // -------------------------------------------------------------
@@ -11675,6 +11989,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setExpiredReturnLogs([]);
     setInstallmentSchemes([]);
     setEmployees([]);
+    setEmployeeAttendances([]);
     setAdvanceSalaries([]);
     setPayrollHistory([]);
     setExpenseCategories(initialExpenseCategories);
@@ -11715,6 +12030,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       expiredReturnLogs: [],
       installmentSchemes: [],
       employees: [],
+      employeeAttendances: [],
       advanceSalaries: [],
       payrollHistory: [],
       expenseCategories: initialExpenseCategories,
@@ -12233,6 +12549,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         expiredReturnLogs,
         installmentSchemes,
         employees,
+        employeeAttendances,
         advanceSalaries,
         payrollHistory,
         expenseCategories,
@@ -12279,6 +12596,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addProduct,
         updateProduct,
         deleteProduct,
+        deleteProductsBulk,
         deleteAllProducts,
         deletedProductIds,
         updateProductBatches,
@@ -12356,6 +12674,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         giveAdvanceSalary,
         payEmployeeSalary,
         processMonthlyPayroll,
+        saveEmployeeAttendance,
+        markBulkAttendance,
+        deleteEmployeeAttendance,
         addUser,
         updateUser,
         deleteUser,

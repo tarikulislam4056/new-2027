@@ -71,6 +71,7 @@ const MainLayout: React.FC = () => {
 
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isCashAdjustModalOpen, setIsCashAdjustModalOpen] = useState(false);
+  const [cashAdjustDefaultType, setCashAdjustDefaultType] = useState<'CASH_ADD' | 'CASH_WITHDRAW'>('CASH_ADD');
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
 
   const [purchaseInvoiceToEdit, setPurchaseInvoiceToEdit] = useState<PurchaseInvoice | null>(null);
@@ -232,6 +233,11 @@ const MainLayout: React.FC = () => {
     setIsProductModalOpen(true);
   };
 
+  const handleOpenCashAdjustModal = (type: 'CASH_ADD' | 'CASH_WITHDRAW' = 'CASH_ADD') => {
+    setCashAdjustDefaultType(type);
+    setIsCashAdjustModalOpen(true);
+  };
+
   const handleSelectReport = (reportType: ReportKind) => {
     setActiveReportKind(reportType);
   };
@@ -253,7 +259,7 @@ const MainLayout: React.FC = () => {
           <DashboardView
             onOpenPaymentInModal={() => handleOpenPaymentIn()}
             onOpenPaymentOutModal={() => handleOpenPaymentOut()}
-            onOpenCashAdjustModal={() => setIsCashAdjustModalOpen(true)}
+            onOpenCashAdjustModal={handleOpenCashAdjustModal}
             onOpenProductModal={handleOpenAddProduct}
             onOpenExpenseModal={() => setIsExpenseModalOpen(true)}
             onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
@@ -448,7 +454,7 @@ const MainLayout: React.FC = () => {
           <DashboardView
             onOpenPaymentInModal={() => handleOpenPaymentIn()}
             onOpenPaymentOutModal={() => handleOpenPaymentOut()}
-            onOpenCashAdjustModal={() => setIsCashAdjustModalOpen(true)}
+            onOpenCashAdjustModal={handleOpenCashAdjustModal}
             onOpenProductModal={handleOpenAddProduct}
             onOpenExpenseModal={() => setIsExpenseModalOpen(true)}
             onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
@@ -469,7 +475,7 @@ const MainLayout: React.FC = () => {
           onOpenAddProduct={handleOpenAddProduct}
           onOpenAddParty={handleOpenAddParty}
           onOpenExpenseModal={() => setIsExpenseModalOpen(true)}
-          onOpenCashAdjustModal={() => setIsCashAdjustModalOpen(true)}
+          onOpenCashAdjustModal={handleOpenCashAdjustModal}
           onSelectReportType={handleSelectReport}
         />
       </div>
@@ -557,6 +563,7 @@ const MainLayout: React.FC = () => {
       <CashAdjustmentModal
         isOpen={isCashAdjustModalOpen}
         onClose={() => setIsCashAdjustModalOpen(false)}
+        defaultType={cashAdjustDefaultType}
       />
 
       <KeyboardShortcutsModal

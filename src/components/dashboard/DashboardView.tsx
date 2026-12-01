@@ -50,7 +50,7 @@ import { ViewTab } from '../../types';
 interface DashboardViewProps {
   onOpenPaymentInModal: () => void;
   onOpenPaymentOutModal: () => void;
-  onOpenCashAdjustModal: () => void;
+  onOpenCashAdjustModal: (type?: 'CASH_ADD' | 'CASH_WITHDRAW') => void;
   onOpenProductModal: () => void;
   onOpenExpenseModal: () => void;
   onOpenKeyboardShortcuts?: () => void;
@@ -274,17 +274,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return dayBookEntries.filter(e => isDateInPeriod(e.date));
   }, [dayBookEntries, activeFilter, todayStr, yesterdayStr, last7StartStr, last30StartStr, thisMonthStartStr, thisMonthEndStr, thisYearStartStr, thisYearEndStr, customStartDate, customEndDate]);
 
-  // Cash In calculation for the filtered period (Actual liquid money received)
+  // Cash In calculation for the filtered period (Actual liquid money received; excludes internal wallet transfers)
   const cashInAmount = useMemo(() => {
     return filteredDayBook
-      .filter(e => e.flow === 'IN')
+      .filter(e => e.flow === 'IN' && e.type !== 'WALLET_TRANSFER')
       .reduce((sum, e) => sum + (e.amount || 0), 0);
   }, [filteredDayBook]);
 
-  // Cash Out calculation for the filtered period (Only actual wallet deductions and expenses)
+  // Cash Out calculation for the filtered period (Only actual wallet deductions and expenses; excludes internal wallet transfers)
   const cashOutAmount = useMemo(() => {
     return filteredDayBook
-      .filter(e => e.flow === 'OUT')
+      .filter(e => e.flow === 'OUT' && e.type !== 'WALLET_TRANSFER')
       .reduce((sum, e) => sum + (e.amount || 0), 0);
   }, [filteredDayBook]);
 

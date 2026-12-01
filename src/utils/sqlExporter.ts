@@ -18,6 +18,7 @@ import {
   ExpenseCategory,
   ExpenseVoucher,
   Employee,
+  EmployeeAttendance,
   AdvanceSalary,
   PayrollEntry,
   UserAccount,
@@ -57,6 +58,7 @@ export interface FullAppStateForSql {
   expenseCategories: ExpenseCategory[];
   expenseVouchers: ExpenseVoucher[];
   employees: Employee[];
+  employeeAttendances?: EmployeeAttendance[];
   advanceSalaries: AdvanceSalary[];
   payrollHistory: PayrollEntry[];
   dayBookEntries: DayBookEntry[];
@@ -1878,6 +1880,7 @@ export function generateFreshCleanSqlDump(customStoreName = 'My Dokan ERP Store'
     ],
     expenseVouchers: [],
     employees: [],
+    employeeAttendances: [],
     advanceSalaries: [],
     payrollHistory: [],
     dayBookEntries: [],
@@ -2457,7 +2460,7 @@ export function generateApiPhpScript(): string {
     '                    if (!empty($combined)) $mergedTomb[$tk] = $combined;',
     '                }',
     '                $input[\'deletedEntityIds\'] = $mergedTomb;',
-    '                $allKeys = [\'products\', \'categories\', \'parties\', \'wallets\', \'saleInvoices\', \'deletedSaleInvoices\', \'saleReturns\', \'purchaseInvoices\', \'deletedPurchaseInvoices\', \'purchaseReturns\', \'purchaseOrders\', \'quotations\', \'salesOrders\', \'expiredReturnLogs\', \'installmentSchemes\', \'employees\', \'advanceSalaries\', \'payrollHistory\', \'expenseCategories\', \'expenseVouchers\', \'dayBookEntries\', \'cashAdjustments\', \'activityLogs\', \'users\', \'warrantyPolicies\', \'warrantyRecords\', \'warrantyClaims\', \'smsLogs\', \'diseaseMaster\', \'diseaseCategories\'];',
+    '                $allKeys = [\'products\', \'categories\', \'parties\', \'wallets\', \'saleInvoices\', \'deletedSaleInvoices\', \'saleReturns\', \'purchaseInvoices\', \'deletedPurchaseInvoices\', \'purchaseReturns\', \'purchaseOrders\', \'quotations\', \'salesOrders\', \'expiredReturnLogs\', \'installmentSchemes\', \'employees\', \'employeeAttendances\', \'advanceSalaries\', \'payrollHistory\', \'expenseCategories\', \'expenseVouchers\', \'dayBookEntries\', \'cashAdjustments\', \'activityLogs\', \'users\', \'warrantyPolicies\', \'warrantyRecords\', \'warrantyClaims\', \'smsLogs\', \'diseaseMaster\', \'diseaseCategories\'];',
     '                foreach ($allKeys as $k) {',
     '                    $exCol = is_array($existing[$k] ?? null) ? $existing[$k] : [];',
     '                    $inCol = (!$changedSet || isset($changedSet[$k])) && is_array($input[$k] ?? null) ? $input[$k] : [];',

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../i18n/translations';
 import { Wallet, CashAdjustment } from '../../types';
 import { canUserDelete, canUserEdit } from '../../utils/permissions';
+import { formatDayBookTransferPartyName, formatWalletTransferLabel } from '../../utils/walletHelpers';
 import {
   Wallet as WalletIcon,
   Plus,
@@ -83,6 +84,10 @@ export const WalletsView: React.FC = () => {
   const [activeMainTab, setActiveMainTab] = useState<'ACCOUNTS' | 'ADJUSTMENTS'>(
     activeTab === 'cash-adjustment' ? 'ADJUSTMENTS' : 'ACCOUNTS'
   );
+
+  useEffect(() => {
+    setActiveMainTab(activeTab === 'cash-adjustment' ? 'ADJUSTMENTS' : 'ACCOUNTS');
+  }, [activeTab]);
 
   // Wallet Transaction History Modal State
   const [historyWallet, setHistoryWallet] = useState<Wallet | null>(null);
@@ -263,11 +268,12 @@ export const WalletsView: React.FC = () => {
       const outAmt = tx.flow === 'OUT' ? (tx.amount || 0) : 0;
       running += (inAmt - outAmt);
 
+      const displayParty = tx.type === 'WALLET_TRANSFER' ? formatDayBookTransferPartyName(tx, wallets) : tx.partyName;
       return {
         date: tx.createdAt || tx.date,
         voucherNo: tx.voucherNo || '-',
         type: tx.type || (tx.flow === 'IN' ? 'DEPOSIT' : 'PAYMENT'),
-        particulars: tx.partyName ? `${tx.partyName}${tx.remarks ? ` (${tx.remarks})` : ''}` : tx.remarks || 'Transaction Entry',
+        particulars: displayParty ? `${displayParty}${tx.remarks ? ` (${tx.remarks})` : ''}` : tx.remarks || 'Transaction Entry',
         moneyIn: inAmt > 0 ? inAmt : 0,
         moneyOut: outAmt > 0 ? outAmt : 0,
       };
@@ -408,10 +414,10 @@ export const WalletsView: React.FC = () => {
         date: new Date().toLocaleDateString('en-GB'),
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         amount: amt,
-        fromWalletName: fromW.name,
+        fromWalletName: formatWalletTransferLabel(fromW),
         fromWalletAccount: fromW.accountNumber,
         fromWalletType: fromW.type,
-        toWalletName: toW.name,
+        toWalletName: formatWalletTransferLabel(toW),
         toWalletAccount: toW.accountNumber,
         toWalletType: toW.type,
         note: note || 'Inter-account fund transfer',
@@ -535,9 +541,35 @@ export const WalletsView: React.FC = () => {
     setIsCashAdjustOpen(true);
   };
 
+  const getPreferredWalletId = (mode: 'ADD' | 'WITHDRAW'): string => {
+    if (mode === 'WITHDRAW') {
+      const fundedCash = wallets.find(w => w.type === 'CASH' && Number(w.balance || 0) > 0);
+      if (fundedCash) return fundedCash.id;
+      const anyFunded = wallets.find(w => Number(w.balance || 0) > 0);
+      if (anyFunded) return anyFunded.id;
+    }
+    const cashWallet = wallets.find(w => w.type === 'CASH');
+    return (cashWallet || wallets[0])?.id || '';
+  };
+
+  const handleOpenAdjustModalWithMode = (mode: 'ADD' | 'WITHDRAW') => {
+    setAdjustTargetWalletId(getPreferredWalletId(mode));
+    setAdjustType(mode);
+    setAdjustAmount('');
+    setAdjustReason(
+      mode === 'ADD'
+        ? (language === 'bn' ? 'মালিকের মূলধন জমা' : 'Owner Capital Deposit')
+        : (language === 'bn' ? 'মালিকের ব্যক্তিগত উত্তোলন' : 'Owner Personal Drawing')
+    );
+    setIsCashAdjustOpen(true);
+  };
+
   const handleSaveAdjust = (e: React.FormEvent) => {
     e.preventDefault();
-    const targetW = wallets.find(w => w.id === adjustTargetWalletId) || wallets[0];
+    const targetW =
+      wallets.find(w => w.id === adjustTargetWalletId) ||
+      wallets.find(w => w.type === 'CASH') ||
+      wallets[0];
     if (!targetW) return;
 
     const numAmt = parseFloat(adjustAmount);
@@ -546,11 +578,11 @@ export const WalletsView: React.FC = () => {
       return;
     }
 
-    if (adjustType === 'WITHDRAW' && targetW.balance < numAmt) {
+    if (adjustType === 'WITHDRAW' && Number(targetW.balance || 0) < numAmt) {
       showToast(
         language === 'bn'
-          ? `অপর্যাপ্ত ব্যালেন্স! "${targetW.name}"-এ বর্তমান ব্যালেন্স: ৳${targetW.balance.toLocaleString()}`
-          : `Insufficient funds! Available in "${targetW.name}": ৳${targetW.balance.toLocaleString()}`,
+          ? `অপর্যাপ্ত ব্যালেন্স! "${targetW.name}"-এ বর্তমান ব্যালেন্স: ৳${Number(targetW.balance || 0).toLocaleString()}`
+          : `Insufficient funds! Available in "${targetW.name}": ৳${Number(targetW.balance || 0).toLocaleString()}`,
         'error'
       );
       return;
@@ -670,13 +702,7 @@ export const WalletsView: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => {
-              setAdjustTargetWalletId(wallets[0]?.id || '');
-              setAdjustType('ADD');
-              setAdjustAmount('');
-              setAdjustReason(language === 'bn' ? 'মালিকের মূলধন জমা' : 'Owner Capital Deposit');
-              setIsCashAdjustOpen(true);
-            }}
+            onClick={() => handleOpenAdjustModalWithMode('ADD')}
             className="px-3 py-2 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 hover:bg-amber-100 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-amber-200 dark:border-amber-800"
           >
             <Sliders className="w-3.5 h-3.5" />
@@ -1369,17 +1395,20 @@ export const WalletsView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setAdjustTargetWalletId(wallets[0]?.id || '');
-                  setAdjustType('ADD');
-                  setAdjustAmount('');
-                  setAdjustReason(language === 'bn' ? 'মালিকের মূলধন জমা' : 'Owner Capital Deposit');
-                  setIsCashAdjustOpen(true);
-                }}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+                onClick={() => handleOpenAdjustModalWithMode('ADD')}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{language === 'bn' ? '+ নতুন সমন্বয়' : '+ New Adjustment'}</span>
+                <ArrowDownLeft className="w-3.5 h-3.5" />
+                <span>{language === 'bn' ? 'Cash Add (+)' : 'Cash Add (+)'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenAdjustModalWithMode('WITHDRAW')}
+                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>{language === 'bn' ? 'Cash Withdrawal (-)' : 'Cash Withdrawal (-)'}</span>
               </button>
             </div>
           </div>
@@ -1615,134 +1644,208 @@ export const WalletsView: React.FC = () => {
       )}
 
       {/* ======================= MODAL: CASH ADJUSTMENT (DEPOSIT / WITHDRAW) ======================= */}
-      {isCashAdjustOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-2xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3 bg-amber-50/50 dark:bg-amber-950/30 -mx-5 -mt-5 p-5">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-5 h-5 text-amber-600" />
-                <div>
-                  <h3 className="font-bold text-sm text-zinc-900 dark:text-white">
-                    {language === 'bn' ? 'ক্যাশ সমন্বয় (মালিকের মূলধন জমা / উত্তোলন)' : 'Cash Adjustment Entry'}
-                  </h3>
-                  <p className="text-[11px] text-zinc-500">
-                    {language === 'bn' ? 'দোকানের ক্যাশ বা ব্যাংকে মালিকের জমা ও উত্তোলন' : 'Capital injection or owner drawing'}
-                  </p>
+      {isCashAdjustOpen && (() => {
+        const activeWallet =
+          wallets.find(w => w.id === adjustTargetWalletId) ||
+          wallets.find(w => w.type === 'CASH') ||
+          wallets[0];
+        const parsedAdjustAmt =
+          Number.isFinite(parseFloat(adjustAmount)) && parseFloat(adjustAmount) > 0 ? parseFloat(adjustAmount) : 0;
+        const projectedTotal =
+          adjustType === 'ADD'
+            ? Number((totalLiquidAssets + parsedAdjustAmt).toFixed(2))
+            : Math.max(0, Number((totalLiquidAssets - parsedAdjustAmt).toFixed(2)));
+        const activeWalletBal = Math.max(0, Number(activeWallet?.balance || 0));
+        const projectedWalletBal =
+          adjustType === 'ADD'
+            ? Number((activeWalletBal + parsedAdjustAmt).toFixed(2))
+            : Math.max(0, Number((activeWalletBal - parsedAdjustAmt).toFixed(2)));
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-2xs p-4 animate-in fade-in duration-150">
+            <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 text-xs">
+              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3 bg-amber-50/50 dark:bg-amber-950/30 -mx-5 -mt-5 p-5">
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-5 h-5 text-amber-600" />
+                  <div>
+                    <h3 className="font-bold text-sm text-zinc-900 dark:text-white">
+                      {language === 'bn' ? 'ক্যাশ সমন্বয় (মালিকের মূলধন জমা / উত্তোলন)' : 'Cash Adjustment Entry'}
+                    </h3>
+                    <p className="text-[11px] text-zinc-500">
+                      {language === 'bn' ? 'দোকানের ক্যাশ বা ব্যাংকে মালিকের জমা ও উত্তোলন' : 'Capital injection or owner drawing'}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCashAdjustOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 p-1 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAdjust} className="space-y-3 pt-2">
-              <div>
-                <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  Adjustment Type *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdjustType('ADD');
-                      setAdjustReason(language === 'bn' ? 'মালিকের মূলধন জমা' : 'Owner Capital Deposit');
-                    }}
-                    className={`py-2 rounded-lg font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-                      adjustType === 'ADD'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                    }`}
-                  >
-                    <ArrowDownLeft className="w-3.5 h-3.5" />
-                    <span>{language === 'bn' ? 'মূলধন জমা (Cash In)' : 'Cash In (Deposit)'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdjustType('WITHDRAW');
-                      setAdjustReason(language === 'bn' ? 'মালিকের ব্যক্তিগত উত্তোলন' : 'Owner Personal Drawing');
-                    }}
-                    className={`py-2 rounded-lg font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-                      adjustType === 'WITHDRAW'
-                        ? 'bg-rose-600 text-white border-rose-600'
-                        : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                    }`}
-                  >
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                    <span>{language === 'bn' ? 'উত্তোলন (Drawing)' : 'Cash Out (Drawing)'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  Target Wallet / Account *
-                </label>
-                <select
-                  value={adjustTargetWalletId}
-                  onChange={e => setAdjustTargetWalletId(e.target.value)}
-                  className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg font-medium text-zinc-800 dark:text-zinc-200 focus:ring-2 focus:ring-indigo-500"
-                >
-                  {wallets.map(w => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} [{w.type}] (Balance: ৳{w.balance.toLocaleString()})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  Amount (৳) *
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={adjustAmount}
-                  onChange={e => setAdjustAmount(e.target.value)}
-                  placeholder="0"
-                  className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg font-mono font-bold text-sm text-indigo-600 dark:text-indigo-400 focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  Reason / Source Description
-                </label>
-                <input
-                  type="text"
-                  value={adjustReason}
-                  onChange={e => setAdjustReason(e.target.value)}
-                  placeholder="e.g. Additional capital investment / Shop expansion fund"
-                  className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setIsCashAdjustOpen(false)}
-                  className="px-3.5 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg font-medium cursor-pointer"
+                  className="text-zinc-400 hover:text-zinc-600 p-1 rounded-lg cursor-pointer"
                 >
-                  {t('cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 shadow-xs"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Confirm Adjustment</span>
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleSaveAdjust} className="space-y-3 pt-1">
+                {/* Live Cash In Hand Preview */}
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                      {language === 'bn' ? 'বর্তমান হাতে নগদ (Cash In Hand)' : 'Current Cash In Hand'}
+                    </div>
+                    <div className="text-base font-black font-mono text-zinc-900 dark:text-white mt-0.5">
+                      {formatCurrency(totalLiquidAssets)}
+                    </div>
+                  </div>
+                  {parsedAdjustAmt > 0 && (
+                    <div className="text-right">
+                      <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                        {language === 'bn' ? 'সমন্বয়ের পর হাতে নগদ' : 'After Adjustment'}
+                      </div>
+                      <div
+                        className={`text-base font-black font-mono mt-0.5 ${
+                          adjustType === 'ADD'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {formatCurrency(projectedTotal)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Adjustment Type *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdjustType('ADD');
+                        setAdjustReason(language === 'bn' ? 'মালিকের মূলধন জমা' : 'Owner Capital Deposit');
+                      }}
+                      className={`py-2 rounded-lg font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                        adjustType === 'ADD'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                      }`}
+                    >
+                      <ArrowDownLeft className="w-3.5 h-3.5" />
+                      <span>{language === 'bn' ? 'Cash Add (+) জমা' : 'Cash Add (+)'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdjustType('WITHDRAW');
+                        setAdjustReason(language === 'bn' ? 'মালিকের ব্যক্তিগত উত্তোলন' : 'Owner Personal Drawing');
+                        const current = wallets.find(w => w.id === adjustTargetWalletId);
+                        if (!current || Number(current.balance || 0) <= 0) {
+                          setAdjustTargetWalletId(getPreferredWalletId('WITHDRAW'));
+                        }
+                      }}
+                      className={`py-2 rounded-lg font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                        adjustType === 'WITHDRAW'
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                      }`}
+                    >
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      <span>{language === 'bn' ? 'Cash Withdrawal (-) উত্তোলন' : 'Cash Withdrawal (-)'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Target Wallet / Account *
+                  </label>
+                  <select
+                    value={activeWallet?.id || adjustTargetWalletId}
+                    onChange={e => setAdjustTargetWalletId(e.target.value)}
+                    className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg font-medium text-zinc-800 dark:text-zinc-200 focus:ring-2 focus:ring-indigo-500"
+                  >
+                    {wallets.map(w => (
+                      <option key={w.id} value={w.id}>
+                        {w.name} [{w.type}] (Balance: ৳{Number(w.balance || 0).toLocaleString()})
+                      </option>
+                    ))}
+                  </select>
+                  {activeWallet && parsedAdjustAmt > 0 && (
+                    <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center justify-between px-0.5">
+                      <span>{activeWallet.name}:</span>
+                      <span className="font-mono font-bold">
+                        ৳{activeWalletBal.toLocaleString()} {adjustType === 'ADD' ? '+' : '-'} ৳{parsedAdjustAmt.toLocaleString()} ={' '}
+                        <span className={adjustType === 'ADD' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
+                          ৳{projectedWalletBal.toLocaleString()}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Amount (৳) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    required
+                    value={adjustAmount}
+                    onChange={e => setAdjustAmount(e.target.value)}
+                    placeholder="0"
+                    className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg font-mono font-bold text-sm text-indigo-600 dark:text-indigo-400 focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Reason / Source Description
+                  </label>
+                  <input
+                    type="text"
+                    value={adjustReason}
+                    onChange={e => setAdjustReason(e.target.value)}
+                    placeholder="e.g. Additional capital investment / Shop expansion fund"
+                    className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setIsCashAdjustOpen(false)}
+                    className="px-3.5 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg font-medium cursor-pointer"
+                  >
+                    {t('cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    className={`px-4 py-2 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 shadow-xs ${
+                      adjustType === 'ADD'
+                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                        : 'bg-rose-600 hover:bg-rose-700'
+                    }`}
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>
+                      {adjustType === 'ADD'
+                        ? language === 'bn'
+                          ? 'ক্যাশ যোগ নিশ্চিত করুন (+)'
+                          : 'Confirm Cash Add (+)'
+                        : language === 'bn'
+                          ? 'উত্তোলন নিশ্চিত করুন (-)'
+                          : 'Confirm Withdrawal (-)'}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ======================= MODAL: INTER-ACCOUNT FUND TRANSFER ======================= */}
       {isTransferOpen && (
@@ -2235,7 +2338,9 @@ export const WalletsView: React.FC = () => {
       )}
 
       {/* Wallet Transaction History Modal */}
-      {historyWallet && (
+      {historyWallet && (() => {
+        const liveHistoryWallet = wallets.find(w => w.id === historyWallet.id) || historyWallet;
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-2xs p-4 animate-in fade-in duration-150">
           <div className="w-full max-w-4xl bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col max-h-[90vh] overflow-hidden text-xs">
             
@@ -2247,15 +2352,15 @@ export const WalletsView: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-bold text-sm sm:text-base text-white flex items-center gap-2">
-                    <span>{historyWallet.name}</span>
+                    <span>{liveHistoryWallet.name}</span>
                     <span className="text-[10px] px-2 py-0.5 bg-white/20 rounded font-mono">
-                      {historyWallet.type}
+                      {liveHistoryWallet.type}
                     </span>
                   </h3>
                   <p className="text-[11px] text-indigo-200 font-mono">
-                    {historyWallet.bankName ? `${historyWallet.bankName} • ` : ''}
-                    {historyWallet.accountNumber ? `A/C: ${historyWallet.accountNumber} • ` : ''}
-                    Current Balance: <strong className="text-white">৳{historyWallet.balance.toLocaleString()}</strong>
+                    {liveHistoryWallet.bankName ? `${liveHistoryWallet.bankName} • ` : ''}
+                    {liveHistoryWallet.accountNumber ? `A/C: ${liveHistoryWallet.accountNumber} • ` : ''}
+                    Current Balance: <strong className="text-white">৳{Number(liveHistoryWallet.balance || 0).toLocaleString()}</strong>
                   </p>
                 </div>
               </div>
@@ -2263,7 +2368,7 @@ export const WalletsView: React.FC = () => {
               <div className="flex items-center gap-2 self-end sm:self-auto">
                 <button
                   type="button"
-                  onClick={() => handlePrintSingleWalletStatement(historyWallet)}
+                  onClick={() => handlePrintSingleWalletStatement(liveHistoryWallet)}
                   className="px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer border border-white/20"
                   title="Print Ledger Statement"
                 >
@@ -2336,7 +2441,7 @@ export const WalletsView: React.FC = () => {
             {/* Wallet History Content */}
             <div className="p-4 flex-1 overflow-y-auto space-y-4">
               {(() => {
-                let txs = dayBookEntries.filter(e => e.walletId === historyWallet.id);
+                let txs = dayBookEntries.filter(e => e.walletId === liveHistoryWallet.id);
 
                 if (historySearch.trim()) {
                   const q = historySearch.toLowerCase();
@@ -2393,7 +2498,7 @@ export const WalletsView: React.FC = () => {
                           {language === 'bn' ? 'বর্তমান ব্যালেন্স (Current Balance)' : 'Available Balance'}
                         </div>
                         <div className="text-lg font-black font-mono text-indigo-700 dark:text-indigo-300 mt-1">
-                          {formatCurrency(historyWallet.balance)}
+                          {formatCurrency(liveHistoryWallet.balance)}
                         </div>
                       </div>
                     </div>
@@ -2440,7 +2545,11 @@ export const WalletsView: React.FC = () => {
                                     </span>
                                   </td>
                                   <td className="py-2.5 px-3 text-zinc-700 dark:text-zinc-300">
-                                    <div>{tx.partyName || tx.remarks}</div>
+                                    <div>
+                                      {tx.type === 'WALLET_TRANSFER'
+                                        ? formatDayBookTransferPartyName(tx, wallets)
+                                        : tx.partyName || tx.remarks}
+                                    </div>
                                     {tx.partyName && tx.remarks && (
                                       <div className="text-[10px] text-zinc-400">{tx.remarks}</div>
                                     )}
@@ -2478,7 +2587,7 @@ export const WalletsView: React.FC = () => {
             <div className="p-3 bg-zinc-50 dark:bg-zinc-850 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-center">
               <button
                 type="button"
-                onClick={() => handlePrintSingleWalletStatement(historyWallet)}
+                onClick={() => handlePrintSingleWalletStatement(liveHistoryWallet)}
                 className="px-3.5 py-2 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-bold rounded-xl cursor-pointer flex items-center gap-1.5 border border-indigo-200 dark:border-indigo-800"
               >
                 <Printer className="w-4 h-4" />
@@ -2501,7 +2610,8 @@ export const WalletsView: React.FC = () => {
 
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

@@ -4,6 +4,7 @@ import { useTranslation } from '../../i18n/translations';
 import { Badge } from '../common/Badge';
 import { DatePeriodFilter } from '../common/DatePeriodFilter';
 import { DayBookEntry, TransactionType } from '../../types';
+import { formatDayBookTransferPartyName, parseTransferVoucherSides } from '../../utils/walletHelpers';
 import {
   BookOpen,
   Search,
@@ -87,9 +88,11 @@ export const DayBookView: React.FC = () => {
   // Filtered DayBook Entries
   const filteredEntries = useMemo(() => {
     return dayBookEntries.filter(entry => {
+      const displayPartyName = formatDayBookTransferPartyName(entry, wallets);
       const matchSearch =
         entry.voucherNo.toLowerCase().includes(search.toLowerCase()) ||
         (entry.partyName && entry.partyName.toLowerCase().includes(search.toLowerCase())) ||
+        displayPartyName.toLowerCase().includes(search.toLowerCase()) ||
         entry.remarks.toLowerCase().includes(search.toLowerCase()) ||
         getCreatorInfo(entry).name.toLowerCase().includes(search.toLowerCase());
 
@@ -112,13 +115,13 @@ export const DayBookView: React.FC = () => {
     });
   }, [dayBookEntries, search, selectedWallet, selectedFlow, selectedType, selectedCashier, startDate, endDate, users]);
 
-  // Aggregate Totals
+  // Aggregate Totals (Exclude internal WALLET_TRANSFER so Cash In / Cash Out aren't inflated)
   const totalMoneyIn = filteredEntries
-    .filter(e => e.flow === 'IN')
+    .filter(e => e.flow === 'IN' && e.type !== 'WALLET_TRANSFER')
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalMoneyOut = filteredEntries
-    .filter(e => e.flow === 'OUT')
+    .filter(e => e.flow === 'OUT' && e.type !== 'WALLET_TRANSFER')
     .reduce((sum, e) => sum + e.amount, 0);
 
   const netCashFlow = totalMoneyIn - totalMoneyOut;
@@ -163,16 +166,19 @@ export const DayBookView: React.FC = () => {
 
     const rows = filteredEntries.map(entry => {
       const creatorInfo = getCreatorInfo(entry);
+      const isTransfer = entry.type === 'WALLET_TRANSFER';
       return {
         voucherNo: entry.voucherNo,
         date: entry.createdAt || entry.date,
         type: entry.type,
-        partyName: entry.partyName || '-',
+        partyName: formatDayBookTransferPartyName(entry, wallets) || '-',
         walletName: entry.walletName,
         cashier: creatorInfo.name,
-        remarks: entry.remarks || '-',
-        debitOut: entry.flow === 'OUT' ? entry.amount : 0,
-        creditIn: entry.flow === 'IN' ? entry.amount : 0,
+        remarks: isTransfer
+          ? `${entry.remarks || 'Wallet Transfer'} (Transfer: ৳${entry.amount.toLocaleString()})`
+          : (entry.remarks || '-'),
+        debitOut: isTransfer ? 0 : (entry.flow === 'OUT' ? entry.amount : 0),
+        creditIn: isTransfer ? 0 : (entry.flow === 'IN' ? entry.amount : 0),
       };
     });
 
@@ -396,6 +402,7 @@ export const DayBookView: React.FC = () => {
     }
 
     if (entry.type === 'WALLET_TRANSFER') {
+      const { fromLabel, toLabel } = parseTransferVoucherSides(entry, wallets);
       openPrintModal({
         type: 'WALLET_TRANSFER_VOUCHER',
         title: `Transfer Slip #${entry.voucherNo}`,
@@ -403,8 +410,8 @@ export const DayBookView: React.FC = () => {
           voucherNo: entry.voucherNo,
           date: entry.date,
           time: '',
-          fromWalletName: entry.flow === 'OUT' ? entry.walletName : 'Source Wallet',
-          toWalletName: entry.flow === 'IN' ? entry.walletName : (entry.partyName || 'Destination Wallet'),
+          fromWalletName: fromLabel,
+          toWalletName: toLabel,
           amount: entry.amount,
           note: entry.remarks,
           authorizedBy: entry.createdBy || 'Admin',
@@ -454,7 +461,7 @@ export const DayBookView: React.FC = () => {
         e.date,
         e.type,
         e.flow,
-        `"${e.partyName || ''}"`,
+        `"${formatDayBookTransferPartyName(e, wallets)}"`,
         `"${e.walletName}"`,
         `"${creatorInfo.name}"`,
         e.amount,
@@ -720,7 +727,7 @@ export const DayBookView: React.FC = () => {
                         <Badge status={entry.type} />
                       </td>
                       <td className="py-4 px-4 font-bold text-zinc-900 dark:text-white">
-                        {entry.partyName || '-'}
+                        {formatDayBookTransferPartyName(entry, wallets)}
                       </td>
                       <td className="py-4 px-4 text-zinc-600 dark:text-zinc-300 font-semibold">
                         {entry.walletName}
@@ -762,7 +769,9 @@ export const DayBookView: React.FC = () => {
                       </td>
                     {/* Debit / Out Column */}
                     <td className="py-4 px-4 text-right font-mono font-black text-sm text-rose-600 dark:text-rose-400">
-                      {entry.flow === 'OUT' ? (
+                      {entry.type === 'WALLET_TRANSFER' ? (
+                        '-'
+                      ) : entry.flow === 'OUT' ? (
                         entry.amount > 0 ? (
                           formatCurrency(entry.amount)
                         ) : (
@@ -782,7 +791,16 @@ export const DayBookView: React.FC = () => {
                     </td>
                     {/* Credit / In Column */}
                     <td className="py-4 px-4 text-right font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
-                      {entry.flow === 'IN' ? (
+                      {entry.type === 'WALLET_TRANSFER' ? (
+                        <div className="inline-flex flex-col items-end">
+                          <span className="text-indigo-600 dark:text-indigo-400 font-mono font-bold text-xs">
+                            {formatCurrency(entry.amount)}
+                          </span>
+                          <span className="text-[10px] font-sans font-semibold text-zinc-400 dark:text-zinc-500">
+                            {language === 'bn' ? 'স্থানান্তর (ক্যাশ ইন নয়)' : 'Transfer (Not Cash In)'}
+                          </span>
+                        </div>
+                      ) : entry.flow === 'IN' ? (
                         entry.amount > 0 ? (
                           formatCurrency(entry.amount)
                         ) : (

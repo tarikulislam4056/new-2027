@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, forwardRef, useImperativeHandle } 
 import { useApp } from '../../context/AppContext';
 import { Product, ProductBatch } from '../../types';
 import { BatchManagementModal } from '../products/BatchManagementModal';
-import { normalizeDateToISO, getDaysRemaining } from '../../utils/dateUtils';
+import { normalizeDateToISO, getDaysRemaining, getLocalDateString } from '../../utils/dateUtils';
 import {
   getUnifiedCategoryOptions,
   matchesCategoryFilter,
@@ -77,6 +77,16 @@ interface BatchReportViewProps {
   onPrint?: () => void;
 }
 
+const bnToEnDigits = (str: string): string => {
+  const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  return str.replace(/[০-৯]/g, d => String(bnDigits.indexOf(d)));
+};
+
+const enToBnDigits = (str: string): string => {
+  const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  return str.replace(/[0-9]/g, d => bnDigits[Number(d)]);
+};
+
 export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProps>(({
   globalStartDate = '',
   globalEndDate = '',
@@ -104,6 +114,7 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedBatchNumber, setSelectedBatchNumber] = useState<string>('ALL');
   const [selectedProductId, setSelectedProductId] = useState<string>('ALL');
+  const [ledgerAutoProduct, setLedgerAutoProduct] = useState<boolean>(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<
@@ -134,7 +145,7 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
   const [selectedBatchLedgerView, setSelectedBatchLedgerView] = useState<'DAILY' | 'DETAILED'>('DAILY');
   const [batchLedgerDateFilter, setBatchLedgerDateFilter] = useState<string>('');
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateString();
 
   // 1. Gather all batches with full sold and returned analytics
   const allBatchItems = useMemo<BatchReportItem[]>(() => {
@@ -191,25 +202,25 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
         list.push({
           id: b.id,
           productId: prod.id,
-          productName: prod.name,
-          productNameBn: prod.nameBn,
-          sku: prod.sku,
-          barcode: prod.barcode,
+          productName: String(prod.name ?? ''),
+          productNameBn: prod.nameBn ? String(prod.nameBn) : undefined,
+          sku: String(prod.sku ?? ''),
+          barcode: prod.barcode !== undefined && prod.barcode !== null ? String(prod.barcode) : undefined,
           categoryName: resolveProductCategoryName(prod, categories),
-          generic: prod.generic,
-          manufacturer: prod.manufacturer,
-          unit: prod.unit,
-          batchNumber: b.batchNumber || prod.batchNumber || 'B-01',
-          expDate: b.expDate || prod.expDate || '',
-          purchaseDate: b.purchaseDate || prod.createdAt?.split(' ')[0] || today,
-          purchaseInvoiceNo: b.purchaseInvoiceNo,
-          purchasePrice: b.purchasePrice || prod.purchasePrice || 0,
-          salesPrice: b.salesPrice || prod.salesPrice || 0,
+          generic: prod.generic ? String(prod.generic) : undefined,
+          manufacturer: prod.manufacturer ? String(prod.manufacturer) : undefined,
+          unit: prod.unit || 'Pcs',
+          batchNumber: String(b.batchNumber || prod.batchNumber || 'B-01'),
+          expDate: String(b.expDate || prod.expDate || ''),
+          purchaseDate: String(b.purchaseDate || prod.createdAt?.split(' ')[0] || today),
+          purchaseInvoiceNo: b.purchaseInvoiceNo ? String(b.purchaseInvoiceNo) : undefined,
+          purchasePrice: Number(b.purchasePrice ?? prod.purchasePrice ?? 0),
+          salesPrice: Number(b.salesPrice ?? prod.salesPrice ?? 0),
           stock: Number(b.stock) || 0,
           initialStock: initialQty,
           soldQty: soldForBatch,
           returnedQty: returnedForBatch,
-          supplierName: b.supplierName,
+          supplierName: b.supplierName ? String(b.supplierName) : undefined,
           supplierId: b.supplierId,
           productRef: prod,
         });
@@ -217,13 +228,14 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
     });
 
     return list;
-  }, [products, saleInvoices, saleReturns, today]);
+  }, [products, categories, saleInvoices, saleReturns, today]);
 
   // Unique Batch Numbers list for quick select
   const uniqueBatchNumbers = useMemo(() => {
     const set = new Set<string>();
     allBatchItems.forEach(b => {
-      if (b.batchNumber) set.add(b.batchNumber);
+      const bn = String(b.batchNumber ?? '').trim();
+      if (bn) set.add(bn);
     });
     return Array.from(set).sort();
   }, [allBatchItems]);
@@ -306,20 +318,80 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
 
   // Filtered Batches
   const filteredBatches = useMemo(() => {
+    const cleanedSearch = searchQuery
+      .replace(/[\u200B-\u200D\uFEFF\r\n\t]+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const enSearch = bnToEnDigits(cleanedSearch);
+    const queryTerms = cleanedSearch ? cleanedSearch.split(/\s+/).filter(Boolean) : [];
+    const enQueryTerms = enSearch ? enSearch.split(/\s+/).filter(Boolean) : [];
+
     return allBatchItems.filter(b => {
-      // 1. Text Search (Batch No, Product Name, SKU, Barcode, Generic)
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const match =
-          b.batchNumber.toLowerCase().includes(q) ||
-          b.productName.toLowerCase().includes(q) ||
-          (b.productNameBn && b.productNameBn.toLowerCase().includes(q)) ||
-          b.sku.toLowerCase().includes(q) ||
-          (b.barcode && b.barcode.toLowerCase().includes(q)) ||
-          (isPharmacyMode && b.generic && b.generic.toLowerCase().includes(q)) ||
-          (b.manufacturer && b.manufacturer.toLowerCase().includes(q)) ||
-          (b.purchaseInvoiceNo && b.purchaseInvoiceNo.toLowerCase().includes(q)) ||
-          (b.supplierName && b.supplierName.toLowerCase().includes(q));
+      // 1. Text Search (Batch No, Product Name, SKU, Barcode, Category, Supplier, etc.)
+      if (queryTerms.length > 0) {
+        const prod = b.productRef;
+        const bNo = String(b.batchNumber ?? '').trim().toLowerCase();
+        const bNoClean = bNo.replace(/[^a-z0-9]/gi, '');
+        const barcodeStr = String(b.barcode ?? prod?.barcode ?? '').trim().toLowerCase();
+        const barcodeClean = barcodeStr.replace(/[^a-z0-9]/gi, '');
+        const skuStr = String(b.sku ?? prod?.sku ?? '').trim().toLowerCase();
+        const skuClean = skuStr.replace(/[^a-z0-9]/gi, '');
+
+        const searchableParts: string[] = [
+          bNo,
+          bNoClean,
+          `batch ${bNo}`,
+          `batch #${bNo}`,
+          `#${bNo}`,
+          String(prod?.batchNumber ?? '').toLowerCase(),
+          String(b.productName ?? '').toLowerCase(),
+          String(b.productNameBn ?? '').toLowerCase(),
+          skuStr,
+          skuClean,
+          barcodeStr,
+          barcodeClean,
+          String(b.categoryName ?? '').toLowerCase(),
+          isPharmacyMode ? String(b.generic ?? '').toLowerCase() : '',
+          String(b.manufacturer ?? '').toLowerCase(),
+          String(prod?.rackLocation ?? '').toLowerCase(),
+          String(b.purchaseInvoiceNo ?? '').toLowerCase(),
+          String(b.supplierName ?? '').toLowerCase(),
+          String(b.expDate ?? '').toLowerCase(),
+          normalizeDateToISO(b.expDate) || '',
+          String(b.purchaseDate ?? '').toLowerCase(),
+          normalizeDateToISO(b.purchaseDate) || '',
+          String(b.unit ?? '').toLowerCase(),
+          isPharmacyMode ? String(prod?.strength ?? '').toLowerCase() : '',
+          isPharmacyMode ? String(prod?.dosageForm ?? '').toLowerCase() : '',
+          isPharmacyMode ? String(prod?.dosageSchedule ?? '').toLowerCase() : '',
+          ...(isPharmacyMode && Array.isArray(prod?.diseases)
+            ? prod.diseases.map(d => String(d ?? '').toLowerCase())
+            : []),
+        ];
+
+        const combinedText = searchableParts.filter(Boolean).join(' ');
+        const combinedEnText = bnToEnDigits(combinedText);
+        const combinedBnText = enToBnDigits(combinedText);
+        const cleanIdentifiers = [bNoClean, barcodeClean, skuClean].filter(Boolean);
+
+        const match = queryTerms.every((term, idx) => {
+          const enTerm = enQueryTerms[idx] || term;
+          const cleanTerm = bnToEnDigits(term).replace(/[^a-z0-9]/gi, '');
+
+          if (
+            queryTerms.length > 1 &&
+            (term === 'batch' || term === '#' || term === 'batch#' || term === 'no' || term === 'no.')
+          ) {
+            return true;
+          }
+
+          return (
+            combinedText.includes(term) ||
+            combinedEnText.includes(enTerm) ||
+            combinedBnText.includes(term) ||
+            (cleanTerm.length > 0 && cleanIdentifiers.some(idStr => bnToEnDigits(idStr).includes(cleanTerm)))
+          );
+        });
 
         if (!match) return false;
       }
@@ -1254,19 +1326,29 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
               {language === 'bn' ? 'অনুসন্ধান (ব্যাচ নং, পণ্যের নাম, বারকোড)' : 'Search (Batch, Product, Barcode)'}
             </label>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search batch # (e.g. B-01), name..."
-                className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:border-indigo-500 font-medium text-slate-900 dark:text-white"
+                onKeyDown={e => {
+                  if (e.key === 'Escape' && searchQuery) {
+                    setSearchQuery('');
+                  }
+                }}
+                placeholder={
+                  language === 'bn'
+                    ? 'ব্যাচ নং (যেমন: B-01), পণ্যের নাম বা বারকোড...'
+                    : 'Search batch # (e.g. B-01), name, barcode...'
+                }
+                className="w-full pl-8 pr-8 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:border-indigo-500 font-medium text-slate-900 dark:text-white"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  title={language === 'bn' ? 'সার্চ মুছুন' : 'Clear search'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1281,7 +1363,14 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
             </label>
             <select
               value={selectedBatchNumber}
-              onChange={e => setSelectedBatchNumber(e.target.value)}
+              onChange={e => {
+                const next = e.target.value;
+                setSelectedBatchNumber(next);
+                if (next === 'ALL' && ledgerAutoProduct) {
+                  setSelectedProductId('ALL');
+                  setLedgerAutoProduct(false);
+                }
+              }}
               className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono focus:outline-none focus:border-indigo-500 text-slate-900 dark:text-white"
             >
               <option value="ALL">{language === 'bn' ? 'সকল ব্যাচ (All Batches)' : 'All Batches'}</option>
@@ -1300,7 +1389,10 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
             </label>
             <select
               value={selectedProductId}
-              onChange={e => setSelectedProductId(e.target.value)}
+              onChange={e => {
+                setSelectedProductId(e.target.value);
+                setLedgerAutoProduct(false);
+              }}
               className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:border-indigo-500 text-slate-900 dark:text-white"
             >
               <option value="ALL">{language === 'bn' ? 'সকল পণ্য' : 'All Products'}</option>
@@ -1424,8 +1516,8 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
           </div>
         </div>
 
-        {/* Active Filters Pill Strip & Reset */}
-        {(searchQuery ||
+        {/* Active Filters Strip & Reset */}
+        {(searchQuery.trim() ||
           selectedBatchNumber !== 'ALL' ||
           selectedProductId !== 'ALL' ||
           selectedCategoryId !== 'ALL' ||
@@ -1437,10 +1529,59 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
           purchaseDateEnd) && (
           <div className="pt-2 flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-bold text-slate-400">Active Filters:</span>
+            {searchQuery.trim() && (
+              <span className="px-2 py-0.5 bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-200 rounded text-[10px] font-bold flex items-center gap-1">
+                Search: &quot;{searchQuery.trim()}&quot;
+                <button type="button" onClick={() => setSearchQuery('')} className="cursor-pointer">
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
             {selectedBatchNumber !== 'ALL' && (
               <span className="px-2 py-0.5 bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 rounded font-mono text-[10px] font-bold flex items-center gap-1">
                 Batch: {selectedBatchNumber}
-                <button type="button" onClick={() => setSelectedBatchNumber('ALL')}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedBatchNumber('ALL');
+                    if (ledgerAutoProduct) {
+                      setSelectedProductId('ALL');
+                      setLedgerAutoProduct(false);
+                    }
+                  }}
+                  className="cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {selectedProductId !== 'ALL' && (
+              <span className="px-2 py-0.5 bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 rounded text-[10px] font-bold flex items-center gap-1">
+                Product: {products.find(p => p.id === selectedProductId)?.name || selectedProductId}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedProductId('ALL');
+                    setLedgerAutoProduct(false);
+                  }}
+                  className="cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {selectedCategoryId !== 'ALL' && (
+              <span className="px-2 py-0.5 bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-200 rounded text-[10px] font-bold flex items-center gap-1">
+                Category: {getCategoryLabelByValue(selectedCategoryId, categories, products) || selectedCategoryId}
+                <button type="button" onClick={() => setSelectedCategoryId('ALL')} className="cursor-pointer">
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {selectedSupplierId !== 'ALL' && (
+              <span className="px-2 py-0.5 bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-200 rounded text-[10px] font-bold flex items-center gap-1">
+                Supplier: {suppliersList.find(s => s.id === selectedSupplierId)?.name || selectedSupplierId}
+                <button type="button" onClick={() => setSelectedSupplierId('ALL')} className="cursor-pointer">
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -1448,7 +1589,37 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
             {statusFilter !== 'ALL' && (
               <span className="px-2 py-0.5 bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 rounded text-[10px] font-bold flex items-center gap-1">
                 Status: {statusFilter}
-                <button type="button" onClick={() => setStatusFilter('ALL')}>
+                <button type="button" onClick={() => setStatusFilter('ALL')} className="cursor-pointer">
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {(expDateStart || expDateEnd) && (
+              <span className="px-2 py-0.5 bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 rounded font-mono text-[10px] font-bold flex items-center gap-1">
+                Expiry: {expDateStart || '...'} → {expDateEnd || '...'}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpDateStart('');
+                    setExpDateEnd('');
+                  }}
+                  className="cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {(purchaseDateStart || purchaseDateEnd) && (
+              <span className="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded font-mono text-[10px] font-bold flex items-center gap-1">
+                Purchase Date: {purchaseDateStart || '...'} → {purchaseDateEnd || '...'}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPurchaseDateStart('');
+                    setPurchaseDateEnd('');
+                  }}
+                  className="cursor-pointer"
+                >
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -1459,6 +1630,7 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
                 setSearchQuery('');
                 setSelectedBatchNumber('ALL');
                 setSelectedProductId('ALL');
+                setLedgerAutoProduct(false);
                 setSelectedCategoryId('ALL');
                 setSelectedSupplierId('ALL');
                 setStatusFilter('ALL');
@@ -1484,7 +1656,13 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
         <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
           <button
             type="button"
-            onClick={() => setSelectedBatchNumber('ALL')}
+            onClick={() => {
+              setSelectedBatchNumber('ALL');
+              if (ledgerAutoProduct) {
+                setSelectedProductId('ALL');
+                setLedgerAutoProduct(false);
+              }
+            }}
             className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-bold transition-all shrink-0 cursor-pointer ${
               selectedBatchNumber === 'ALL'
                 ? 'bg-indigo-600 text-white shadow-2xs'
@@ -1597,7 +1775,13 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedBatchNumber('ALL')}
+                onClick={() => {
+                  setSelectedBatchNumber('ALL');
+                  if (ledgerAutoProduct) {
+                    setSelectedProductId('ALL');
+                    setLedgerAutoProduct(false);
+                  }
+                }}
                 className="p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors cursor-pointer"
                 title="Close and return to all batches"
               >
@@ -1999,6 +2183,7 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
                             onClick={() => {
                               setSelectedBatchNumber(batch.batchNumber);
                               setSelectedProductId(batch.productId);
+                              setLedgerAutoProduct(true);
                             }}
                             className="px-2 py-0.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/80 dark:hover:bg-indigo-900/80 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded font-mono font-bold text-xs cursor-pointer transition-all hover:scale-105"
                             title={language === 'bn' ? 'তারিখভিত্তিক ক্রয়-বিক্রয় হিসাব দেখতে ক্লিক করুন' : 'Click to inspect date-wise purchase & sales ledger'}
@@ -2117,6 +2302,7 @@ export const BatchReportView = forwardRef<BatchReportHandle, BatchReportViewProp
                             onClick={() => {
                               setSelectedBatchNumber(batch.batchNumber);
                               setSelectedProductId(batch.productId);
+                              setLedgerAutoProduct(true);
                             }}
                             className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950 text-emerald-600 dark:text-emerald-400 rounded-lg transition-colors cursor-pointer"
                             title={language === 'bn' ? 'তারিখভিত্তিক ক্রয় ও বিক্রয় লেজার' : 'View Date-wise Purchase & Sales Ledger'}

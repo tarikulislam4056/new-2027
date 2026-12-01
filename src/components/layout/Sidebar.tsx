@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../i18n/translations';
 import { getCustomerTotalDue } from '../../utils/dueHelpers';
-import { ViewTab, PartyType, InstallmentSubTab } from '../../types';
+import { ViewTab, PartyType, InstallmentSubTab, HrSubTab } from '../../types';
 import { getDashboardTheme } from '../../utils/brandTheme';
 import { ReportKind } from '../reports/ReportsView';
 import {
@@ -18,7 +18,6 @@ import {
   Package,
   Users,
   CreditCard,
-  Sliders,
   DollarSign,
   Wallet as WalletIcon,
   UserCheck,
@@ -110,13 +109,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (activeTab === 'products-list' || activeTab === 'batch-inventory' || activeTab === 'categories' || activeTab === 'warranties') return 'products';
     if (activeTab === 'medicine') return 'medicine';
     if (activeTab === 'customers' || activeTab === 'suppliers') return 'parties';
-    if (activeTab === 'cash-adjustment') return 'cashAdjust';
     if (activeTab === 'utilities') return 'utilities';
     if (activeTab === 'reports') return 'reports';
     if (activeTab === 'hr-payroll') return 'hr';
     if (activeTab === 'users') return 'users';
     if (activeTab === 'expenses') return 'expenses';
-    if (activeTab === 'wallets') return 'wallets';
+    if (activeTab === 'wallets' || activeTab === 'cash-adjustment') return 'wallets';
     return 'sale';
   });
 
@@ -143,7 +141,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
-  const handleHrSubClick = (subTab: 'employees' | 'resigned' | 'advance' | 'payroll') => {
+  const handleHrSubClick = (subTab: HrSubTab) => {
     if (!hasPermission(currentUser, 'HR_PAYROLL')) return;
     setActiveHrSubTab(subTab);
     handleSelectTab('hr-payroll');
@@ -713,58 +711,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           )}
 
-          {/* 8. CASH ADJUSTMENT */}
-          {hasPermission(currentUser, 'FINANCE_CASH') && (
-            <div className="rounded-xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/40 overflow-hidden">
-              <div
-                onClick={() => handleHeaderClick('cashAdjust', 'cash-adjustment')}
-                className={`flex items-center justify-between px-3 py-2 text-[18px] sm:text-[19px] font-bold cursor-pointer transition-colors ${
-                  activeTab === 'cash-adjustment'
-                    ? sidebarTheme.activeBg
-                    : `text-slate-800 dark:text-slate-200 transition-colors ${sidebarTheme.sidebarHover}`
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Sliders className={`w-5.5 h-5.5 ${sidebarTheme.iconColor} shrink-0`} />
-                  <span className="truncate">{language === 'bn' ? 'ক্যাশ অ্যাডজাস্টমেন্ট' : 'Cash Adjustment'}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={e => toggleSection('cashAdjust', e)}
-                  className={`p-0.5 rounded cursor-pointer transition-colors ${sidebarTheme.sidebarHover}`}
-                >
-                  {expandedSection === 'cashAdjust' ? <ChevronDown className="w-5 h-5 text-slate-400" /> : <ChevronRight className="w-5 h-5 text-slate-400" />}
-                </button>
-              </div>
-
-              {expandedSection === 'cashAdjust' && (
-                <div className="pl-5 pr-2 py-1 space-y-1 border-t border-slate-100 dark:border-slate-800/60 text-[16.5px] sm:text-[17px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onOpenCashAdjustModal) onOpenCashAdjustModal('CASH_ADD');
-                      else handleSelectTab('cash-adjustment');
-                    }}
-                    className="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-left transition-colors cursor-pointer"
-                  >
-                    <span>{language === 'bn' ? 'ক্যাশ জমা (Cash Add)' : 'Cash Add (+)'}</span>
-                    <Plus className="w-4 h-4 shrink-0" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onOpenCashAdjustModal) onOpenCashAdjustModal('CASH_WITHDRAW');
-                      else handleSelectTab('cash-adjustment');
-                    }}
-                    className="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-left transition-colors cursor-pointer"
-                  >
-                    <span>{language === 'bn' ? 'ক্যাশ উত্তোলন (Cash Withdrawal)' : 'Cash Withdrawal (-)'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           {/* 10. REPORT (8 Sub-reports) */}
           {hasPermission(currentUser, 'REPORTS') && (
             <div className="rounded-xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/40 overflow-hidden">
@@ -910,6 +856,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleHrSubClick('attendance')}
+                    className="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-left transition-colors cursor-pointer"
+                  >
+                    <span>{language === 'bn' ? 'উপস্থিতি ও অনুপস্থিতি রিপোর্ট' : 'Attendance & Absence Report'}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleHrSubClick('payroll')}
                     className="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-left transition-colors cursor-pointer"
                   >
@@ -983,7 +936,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div
                 onClick={() => handleHeaderClick('wallets', 'wallets')}
                 className={`flex items-center justify-between px-3 py-2 text-[18px] sm:text-[19px] font-bold cursor-pointer transition-colors ${
-                  activeTab === 'wallets'
+                  activeTab === 'wallets' || activeTab === 'cash-adjustment'
                     ? sidebarTheme.activeBg
                     : `text-slate-800 dark:text-slate-200 transition-colors ${sidebarTheme.sidebarHover}`
                 }`}
@@ -1006,9 +959,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSelectTab('wallets')}
-                    className="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-left transition-colors cursor-pointer"
+                    className={`w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-left transition-colors cursor-pointer ${
+                      activeTab === 'wallets'
+                        ? `${sidebarTheme.activeBg} font-bold`
+                        : 'text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
+                    }`}
                   >
                     <span>{language === 'bn' ? 'সকল ওয়ালেট ও অ্যাকাউন্টস' : 'All Wallets & Accounts'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenCashAdjustModal) onOpenCashAdjustModal('CASH_ADD');
+                      else handleSelectTab('cash-adjustment');
+                    }}
+                    className="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-left transition-colors cursor-pointer"
+                  >
+                    <span>{language === 'bn' ? 'ক্যাশ জমা (Cash Add)' : 'Cash Add (+)'}</span>
+                    <Plus className="w-4 h-4 shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenCashAdjustModal) onOpenCashAdjustModal('CASH_WITHDRAW');
+                      else handleSelectTab('cash-adjustment');
+                    }}
+                    className="w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-left transition-colors cursor-pointer"
+                  >
+                    <span>{language === 'bn' ? 'ক্যাশ উত্তোলন (Cash Withdrawal)' : 'Cash Withdrawal (-)'}</span>
                   </button>
                 </div>
               )}

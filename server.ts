@@ -261,6 +261,7 @@ function mergeErpData(existing: any, incoming: any): any {
     expiredReturnLogs: pickAndMergeCollection('expiredReturnLogs', getTombstoneSet('expiredReturnLogs')),
     installmentSchemes: pickAndMergeCollection('installmentSchemes', getTombstoneSet('installmentSchemes')),
     employees: pickAndMergeCollection('employees', getTombstoneSet('employees')),
+    employeeAttendances: pickAndMergeCollection('employeeAttendances', getTombstoneSet('employeeAttendances')),
     advanceSalaries: pickAndMergeCollection('advanceSalaries', getTombstoneSet('advanceSalaries')),
     payrollHistory: pickAndMergeCollection('payrollHistory', getTombstoneSet('payrollHistory')),
     expenseCategories: pickAndMergeCollection('expenseCategories', getTombstoneSet('expenseCategories')),

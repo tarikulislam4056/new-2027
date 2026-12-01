@@ -151,11 +151,19 @@ export const PrintInvoiceModal: React.FC = () => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [includeAllProductsInPrint, setIncludeAllProductsInPrint] = useState(false);
 
-  // Automatically sync print format whenever printableDoc opens or invoicePrintType changes in settings
+  // Automatically sync print format and reset stale per-modal overrides whenever printableDoc opens or invoicePrintType changes
   useEffect(() => {
     if (printableDoc) {
       setIncludeAllProductsInPrint(false);
-      if (printableDoc.type === 'POS_80MM') {
+      setOverrideTheme(null);
+      setOverrideTemplate(null);
+      setShowColorMenu(false);
+      setShowTemplateMenu(false);
+
+      if (printableDoc.data?.forceA4) {
+        setPrintFormat('A4');
+        setPrintOrientation('PORTRAIT');
+      } else if (printableDoc.type === 'POS_80MM') {
         setPrintFormat('POS_80MM');
         setPrintOrientation('PORTRAIT');
       } else if (companySettings.invoicePrintType === 'THERMAL_3INCH') {
@@ -1680,7 +1688,10 @@ export const PrintInvoiceModal: React.FC = () => {
                           </div>
                         )}
                         <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-zinc-900 text-white text-[11px] font-mono uppercase tracking-wider mb-2">
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: invoiceTheme.accent }} />
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: invoiceTheme.id === 'CLASSIC_BLACK' ? '#e4e4e7' : (invoiceTheme.borderColor || invoiceTheme.secondary || invoiceTheme.primary) }}
+                          />
                           {docTitle} #{data.invoiceNumber || data.billNumber || '78291'}
                         </div>
                         {(data.originalInvoiceNumber || data.originalBillNumber) && (
@@ -1767,7 +1778,10 @@ export const PrintInvoiceModal: React.FC = () => {
                         <div className="w-1/2 max-w-[280px] bg-zinc-900 text-white rounded-xl p-4 space-y-2">
                           <div className="flex justify-between text-zinc-400"><span>Subtotal:</span><span>৳{Number(data.subtotal || grandTotal).toLocaleString()}</span></div>
                           {data.discount > 0 && <div className="flex justify-between text-rose-400"><span>Discount:</span><span>- ৳{Number(data.discount).toLocaleString()}</span></div>}
-                          <div className="flex justify-between font-bold text-base pt-2 border-t border-zinc-800" style={{ color: invoiceTheme.accent }}>
+                          <div
+                            className="flex justify-between font-bold text-base pt-2 border-t border-zinc-800"
+                            style={{ color: invoiceTheme.id === 'CLASSIC_BLACK' ? '#e4e4e7' : (invoiceTheme.borderColor || invoiceTheme.secondary || invoiceTheme.primary) }}
+                          >
                             <span>Net Amount:</span><span>৳{Number(grandTotal).toLocaleString()}</span>
                           </div>
                           <div className="flex justify-between text-emerald-400"><span>Paid:</span><span>৳{Number(data.paidAmount || 0).toLocaleString()}</span></div>

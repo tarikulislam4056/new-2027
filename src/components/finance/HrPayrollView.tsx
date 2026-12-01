@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useTranslation } from '../../i18n/translations';
-import { Employee, AdvanceSalary, PayrollEntry } from '../../types';
+import { Employee, EmployeeAttendance, AttendanceStatus, AdvanceSalary, PayrollEntry } from '../../types';
+import { getLocalDateString } from '../../utils/dateUtils';
 import { canUserDelete, canUserEdit } from '../../utils/permissions';
 import { Badge } from '../common/Badge';
 import {
@@ -9,12 +10,15 @@ import {
   Plus,
   DollarSign,
   Calendar,
+  CalendarCheck,
   CreditCard,
   Building,
   CheckCircle2,
+  Check,
   FileSpreadsheet,
   AlertCircle,
   X,
+  XCircle,
   Save,
   Printer,
   ChevronRight,
@@ -70,6 +74,7 @@ export const HrPayrollView: React.FC = () => {
   const {
     language,
     employees,
+    employeeAttendances,
     advanceSalaries,
     payrollHistory,
     wallets,
@@ -82,6 +87,9 @@ export const HrPayrollView: React.FC = () => {
     giveAdvanceSalary,
     payEmployeeSalary,
     processMonthlyPayroll,
+    saveEmployeeAttendance,
+    markBulkAttendance,
+    deleteEmployeeAttendance,
     openPrintModal,
     formatCurrency,
     showToast,
@@ -91,7 +99,7 @@ export const HrPayrollView: React.FC = () => {
   } = useApp();
   const { t } = useTranslation(language);
 
-  // Sub-tabs: 'employees' | 'resigned' | 'advance' | 'payroll'
+  // Sub-tabs: 'employees' | 'attendance' | 'resigned' | 'advance' | 'payroll'
   const subTab = activeHrSubTab;
   const setSubTab = setActiveHrSubTab;
 
@@ -138,10 +146,24 @@ export const HrPayrollView: React.FC = () => {
   const [advanceWalletId, setAdvanceWalletId] = useState(wallets[0]?.id || '');
   const [advanceReason, setAdvanceReason] = useState('');
 
-  // Payroll Processing
-  const currentMonthStr = new Date().toISOString().slice(0, 7); // e.g. "2026-08"
+  // Payroll & Attendance Dates
+  const todayLocalStr = getLocalDateString();
+  const currentMonthStr = todayLocalStr.slice(0, 7); // e.g. "2026-12"
   const [payrollMonth, setPayrollMonth] = useState(currentMonthStr);
   const [payrollWalletId, setPayrollWalletId] = useState(wallets[0]?.id || '');
+
+  // Attendance & Absence Note State
+  const [attendanceDate, setAttendanceDate] = useState(todayLocalStr);
+  const [attendanceReportMonth, setAttendanceReportMonth] = useState(currentMonthStr);
+  const [attendanceSearch, setAttendanceSearch] = useState('');
+  const [attendanceDept, setAttendanceDept] = useState('ALL');
+  const [showOnlyAbsentInReport, setShowOnlyAbsentInReport] = useState(false);
+  const [absenceNoteDrafts, setAbsenceNoteDrafts] = useState<Record<string, string>>({});
+  const [editingAbsenceModal, setEditingAbsenceModal] = useState<{
+    employee: Employee;
+    date: string;
+    note: string;
+  } | null>(null);
 
   // Single Employee Salary & Due Payment Modal
   const [isPaySalaryModalOpen, setIsPaySalaryModalOpen] = useState(false);
@@ -603,6 +625,283 @@ export const HrPayrollView: React.FC = () => {
     };
   }, [monthlyStaffPayroll]);
 
+  // Attendance Map for selected daily date
+  const attendanceMapForDate = useMemo(() => {
+    const map = new Map<string, EmployeeAttendance>();
+    (employeeAttendances || []).forEach(att => {
+      if (att.date === attendanceDate) {
+        map.set(att.employeeId, att);
+      }
+    });
+    return map;
+  }, [employeeAttendances, attendanceDate]);
+
+  // Filtered employees for Daily Attendance
+  const filteredAttendanceEmployees = useMemo(() => {
+    const q = attendanceSearch.trim().toLowerCase();
+    return activeEmployees.filter(emp => {
+      const matchSearch =
+        !q ||
+        emp.name.toLowerCase().includes(q) ||
+        (emp.nameBn && emp.nameBn.toLowerCase().includes(q)) ||
+        emp.employeeCode.toLowerCase().includes(q) ||
+        emp.phone.includes(q) ||
+        emp.designation.toLowerCase().includes(q);
+      const matchDept = attendanceDept === 'ALL' || emp.department === attendanceDept;
+      return matchSearch && matchDept;
+    });
+  }, [activeEmployees, attendanceSearch, attendanceDept]);
+
+  // Daily Attendance KPIs
+  const dailyAttendanceStats = useMemo(() => {
+    let presentCount = 0;
+    let absentCount = 0;
+    activeEmployees.forEach(emp => {
+      const rec = attendanceMapForDate.get(emp.id);
+      if (rec?.status === 'PRESENT') presentCount += 1;
+      else if (rec?.status === 'ABSENT') absentCount += 1;
+    });
+    const unmarkedCount = Math.max(0, activeEmployees.length - presentCount - absentCount);
+    return {
+      total: activeEmployees.length,
+      presentCount,
+      absentCount,
+      unmarkedCount,
+    };
+  }, [activeEmployees, attendanceMapForDate]);
+
+  // Monthly Attendance Report Rows for selected `attendanceReportMonth`
+  const monthlyAttendanceReportRows = useMemo(() => {
+    const q = attendanceSearch.trim().toLowerCase();
+    const monthRecords = (employeeAttendances || []).filter(
+      att => (att.month || (att.date ? att.date.slice(0, 7) : '')) === attendanceReportMonth
+    );
+
+    const byEmp = new Map<string, EmployeeAttendance[]>();
+    monthRecords.forEach(rec => {
+      const arr = byEmp.get(rec.employeeId) || [];
+      arr.push(rec);
+      byEmp.set(rec.employeeId, arr);
+    });
+
+    // Include all active employees plus any employee who has records in the selected month
+    const candidateMap = new Map<string, Employee>();
+    activeEmployees.forEach(e => candidateMap.set(e.id, e));
+    employees.forEach(e => {
+      if (byEmp.has(e.id) && !candidateMap.has(e.id)) {
+        candidateMap.set(e.id, e);
+      }
+    });
+
+    return Array.from(candidateMap.values())
+      .filter(emp => {
+        const matchSearch =
+          !q ||
+          emp.name.toLowerCase().includes(q) ||
+          (emp.nameBn && emp.nameBn.toLowerCase().includes(q)) ||
+          emp.employeeCode.toLowerCase().includes(q) ||
+          emp.phone.includes(q) ||
+          emp.designation.toLowerCase().includes(q);
+        const matchDept = attendanceDept === 'ALL' || emp.department === attendanceDept;
+        return matchSearch && matchDept;
+      })
+      .map(emp => {
+        const recs = byEmp.get(emp.id) || [];
+        const presentDays = recs.filter(r => r.status === 'PRESENT').length;
+        const absentRecords = recs
+          .filter(r => r.status === 'ABSENT')
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const absentDays = absentRecords.length;
+        const totalRecorded = presentDays + absentDays;
+        const attendanceRate = totalRecorded > 0 ? Math.round((presentDays / totalRecorded) * 100) : null;
+
+        return {
+          emp,
+          presentDays,
+          absentDays,
+          absentRecords,
+          totalRecorded,
+          attendanceRate,
+        };
+      })
+      .filter(row => !showOnlyAbsentInReport || row.absentDays > 0);
+  }, [employeeAttendances, attendanceReportMonth, activeEmployees, employees, attendanceSearch, attendanceDept, showOnlyAbsentInReport]);
+
+  const monthlyAttendanceSummary = useMemo(() => {
+    const totalStaff = monthlyAttendanceReportRows.length;
+    const totalPresentDays = monthlyAttendanceReportRows.reduce((s, r) => s + r.presentDays, 0);
+    const totalAbsentDays = monthlyAttendanceReportRows.reduce((s, r) => s + r.absentDays, 0);
+    const employeesWithAbsences = monthlyAttendanceReportRows.filter(r => r.absentDays > 0).length;
+    const totalMarks = totalPresentDays + totalAbsentDays;
+    const avgAttendanceRate = totalMarks > 0 ? Math.round((totalPresentDays / totalMarks) * 100) : 0;
+
+    return {
+      totalStaff,
+      totalPresentDays,
+      totalAbsentDays,
+      employeesWithAbsences,
+      avgAttendanceRate,
+    };
+  }, [monthlyAttendanceReportRows]);
+
+  // Payroll Month Attendance lookup for subtle badge in Payroll table
+  const payrollMonthAttendanceMap = useMemo(() => {
+    const map = new Map<string, { present: number; absent: number }>();
+    (employeeAttendances || []).forEach(att => {
+      const m = att.month || (att.date ? att.date.slice(0, 7) : '');
+      if (m !== payrollMonth) return;
+      const cur = map.get(att.employeeId) || { present: 0, absent: 0 };
+      if (att.status === 'PRESENT') cur.present += 1;
+      else if (att.status === 'ABSENT') cur.absent += 1;
+      map.set(att.employeeId, cur);
+    });
+    return map;
+  }, [employeeAttendances, payrollMonth]);
+
+  const handleToggleEmployeeAttendance = (emp: Employee, status: AttendanceStatus) => {
+    const existing = attendanceMapForDate.get(emp.id);
+    const draftKey = `${attendanceDate}_${emp.id}`;
+    const currentNote =
+      absenceNoteDrafts[draftKey] !== undefined
+        ? absenceNoteDrafts[draftKey]
+        : existing?.note || '';
+
+    saveEmployeeAttendance({
+      employeeId: emp.id,
+      date: attendanceDate,
+      status,
+      note: status === 'ABSENT' ? currentNote : '',
+    });
+
+    if (status === 'PRESENT') {
+      setAbsenceNoteDrafts(prev => {
+        const next = { ...prev };
+        delete next[draftKey];
+        return next;
+      });
+    } else if (absenceNoteDrafts[draftKey] === undefined) {
+      setAbsenceNoteDrafts(prev => ({
+        ...prev,
+        [draftKey]: existing?.note || '',
+      }));
+    }
+  };
+
+  const handleSaveAbsenceNoteForDate = (emp: Employee, dateStr: string, noteText: string) => {
+    saveEmployeeAttendance({
+      employeeId: emp.id,
+      date: dateStr,
+      status: 'ABSENT',
+      note: noteText,
+    });
+  };
+
+  const handleMarkUnmarkedAllPresent = () => {
+    const unmarkedIds = filteredAttendanceEmployees
+      .filter(emp => !attendanceMapForDate.has(emp.id))
+      .map(emp => emp.id);
+
+    if (unmarkedIds.length > 0) {
+      markBulkAttendance(attendanceDate, 'PRESENT', undefined, unmarkedIds);
+      return;
+    }
+
+    const allFilteredIds = filteredAttendanceEmployees.map(emp => emp.id);
+    if (allFilteredIds.length === 0) {
+      showToast(language === 'bn' ? 'কোনো সক্রিয় কর্মচারী নেই।' : 'No active employees found.', 'warning');
+      return;
+    }
+    markBulkAttendance(attendanceDate, 'PRESENT', undefined, allFilteredIds);
+  };
+
+  const handleExportAttendanceReportCSV = () => {
+    const headers = [
+      'Month',
+      'Employee Code',
+      'Employee Name',
+      'Designation',
+      'Department',
+      'Present Days',
+      'Absent Days',
+      'Total Recorded Days',
+      'Attendance %',
+      'Absent Dates & Notes',
+    ];
+
+    const rows = monthlyAttendanceReportRows.map(r => {
+      const notesSummary = r.absentRecords
+        .map(a => `${a.date}${a.note ? ` (${a.note})` : ' (No note)'}`)
+        .join(' | ');
+      return [
+        attendanceReportMonth,
+        r.emp.employeeCode,
+        r.emp.name,
+        r.emp.designation,
+        r.emp.department,
+        r.presentDays,
+        r.absentDays,
+        r.totalRecorded,
+        r.attendanceRate !== null ? `${r.attendanceRate}%` : '-',
+        notesSummary || '-',
+      ];
+    });
+
+    const csvContent =
+      'data:text/csv;charset=utf-8,\uFEFF' +
+      [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `attendance_report_${attendanceReportMonth}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast(language === 'bn' ? 'উপস্থিতি রিপোর্ট CSV ডাউনলোড সম্পন্ন হয়েছে।' : 'Attendance report CSV exported.', 'success');
+  };
+
+  const handlePrintAttendanceReport = () => {
+    const todayStr = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    openPrintModal({
+      type: 'REPORT',
+      title: language === 'bn' ? `মাসিক উপস্থিতি ও অনুপস্থিতি রিপোর্ট (${attendanceReportMonth})` : `Monthly Attendance & Absence Report (${attendanceReportMonth})`,
+      data: {
+        reportTitle: language === 'bn' ? `মাসিক কর্মচারী উপস্থিতি ও অনুপস্থিতি রিপোর্ট (${attendanceReportMonth})` : `MONTHLY EMPLOYEE ATTENDANCE & ABSENCE REPORT (${attendanceReportMonth})`,
+        period: attendanceReportMonth,
+        generatedDate: todayStr,
+        filters: [
+          { label: language === 'bn' ? 'নির্বাচিত মাস' : 'Selected Month', value: attendanceReportMonth },
+          { label: language === 'bn' ? 'বিভাগ' : 'Department', value: attendanceDept === 'ALL' ? (language === 'bn' ? 'সকল বিভাগ' : 'All Departments') : attendanceDept },
+        ],
+        kpis: [
+          { label: language === 'bn' ? 'মোট কর্মচারী' : 'Total Staff', value: monthlyAttendanceSummary.totalStaff },
+          { label: language === 'bn' ? 'মোট উপস্থিত দিন' : 'Total Present Days', value: monthlyAttendanceSummary.totalPresentDays },
+          { label: language === 'bn' ? 'মোট অনুপস্থিত দিন' : 'Total Absent Days', value: monthlyAttendanceSummary.totalAbsentDays },
+          { label: language === 'bn' ? 'গড় উপস্থিতি হার' : 'Attendance Rate', value: `${monthlyAttendanceSummary.avgAttendanceRate}%` },
+        ],
+        columns: [
+          { header: language === 'bn' ? 'কোড' : 'Code', key: 'code', align: 'left' },
+          { header: language === 'bn' ? 'কর্মচারী ও পদবি' : 'Employee & Role', key: 'name', align: 'left' },
+          { header: language === 'bn' ? 'উপস্থিত' : 'Present', key: 'present', align: 'center' },
+          { header: language === 'bn' ? 'অনুপস্থিত' : 'Absent', key: 'absent', align: 'center' },
+          { header: language === 'bn' ? 'হার' : 'Rate', key: 'rate', align: 'center' },
+          { header: language === 'bn' ? 'অনুপস্থিতির তারিখ ও নোট' : 'Absent Dates & Notes', key: 'notes', align: 'left' },
+        ],
+        rows: monthlyAttendanceReportRows.map(r => ({
+          code: r.emp.employeeCode,
+          name: `${r.emp.name}${r.emp.nameBn ? ` (${r.emp.nameBn})` : ''} - ${r.emp.designation}`,
+          present: language === 'bn' ? `${r.presentDays} দিন` : `${r.presentDays} d`,
+          absent: language === 'bn' ? `${r.absentDays} দিন` : `${r.absentDays} d`,
+          rate: r.attendanceRate !== null ? `${r.attendanceRate}%` : '-',
+          notes:
+            r.absentRecords.length > 0
+              ? r.absentRecords.map(a => `${a.date}: ${a.note || (language === 'bn' ? 'নোট নেই' : 'No note')}`).join(' | ')
+              : '-',
+        })),
+      },
+    });
+  };
+
   // Open Salary Payment / Due Payment Modal for Single Employee
   const handleOpenPaySalaryModal = (item: typeof monthlyStaffPayroll[0]) => {
     // RULE 1: If salary is already paid in full, do NOT allow 2nd payment
@@ -738,6 +1037,14 @@ export const HrPayrollView: React.FC = () => {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
+            onClick={() => setSubTab('attendance')}
+            className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <CalendarCheck className="w-3.5 h-3.5" />
+            <span>{language === 'bn' ? 'উপস্থিতি ও অনুপস্থিতি নোট' : 'Attendance & Notes'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setSelectedEmpId('');
               setIsAdvanceModalOpen(true);
@@ -829,54 +1136,101 @@ export const HrPayrollView: React.FC = () => {
         </div>
       </div>
 
-      {/* Active HR Button (Only the clicked HR item appears) */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-        {subTab === 'employees' && (
-          <button
-            type="button"
-            onClick={() => setSubTab('employees')}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-xs cursor-pointer flex items-center gap-2"
+      {/* HR Sub-Tab Navigation Bar */}
+      <div className="flex items-center flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <button
+          type="button"
+          onClick={() => setSubTab('employees')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+            subTab === 'employees'
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>{language === 'bn' ? '১. কর্মরত কর্মচারী' : '1. Active Staff'}</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+              subTab === 'employees'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+            }`}
           >
-            <Users className="w-4 h-4" />
-            <span>{language === 'bn' ? '১. কর্মরত কর্মচারী তালিকা' : '1. Active Staff Directory'}</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-white/20 text-white">
-              {activeEmployees.length}
+            {activeEmployees.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('attendance')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+            subTab === 'attendance'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <CalendarCheck className="w-4 h-4" />
+          <span>{language === 'bn' ? '২. উপস্থিতি ও অনুপস্থিতি রিপোর্ট' : '2. Attendance & Absence Report'}</span>
+          {dailyAttendanceStats.absentCount > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                subTab === 'attendance'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {dailyAttendanceStats.absentCount}
             </span>
-          </button>
-        )}
-        {subTab === 'resigned' && (
-          <button
-            type="button"
-            onClick={() => setSubTab('resigned')}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white shadow-xs cursor-pointer flex items-center gap-2"
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('advance')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+            subTab === 'advance'
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <DollarSign className="w-4 h-4" />
+          <span>{language === 'bn' ? '৩. অগ্রিম বেতন লেজার' : '3. Advance Salary'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('payroll')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+            subTab === 'payroll'
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <FileSpreadsheet className="w-4 h-4" />
+          <span>{language === 'bn' ? '৪. মাসিক পে-রোল' : '4. Monthly Payroll'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('resigned')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+            subTab === 'resigned'
+              ? 'bg-rose-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <UserX className="w-4 h-4" />
+          <span>{language === 'bn' ? '৫. রিজাইনড / প্রাক্তন' : '5. Resigned Staff'}</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+              subTab === 'resigned'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+            }`}
           >
-            <UserX className="w-4 h-4" />
-            <span>{language === 'bn' ? '২. রিজাইনড / প্রাক্তন কর্মচারী' : '2. Resigned & Former Staff'}</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-white/20 text-white">
-              {resignedEmployees.length}
-            </span>
-          </button>
-        )}
-        {subTab === 'advance' && (
-          <button
-            type="button"
-            onClick={() => setSubTab('advance')}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-xs cursor-pointer flex items-center gap-2"
-          >
-            <DollarSign className="w-4 h-4" />
-            <span>{language === 'bn' ? '৩. অগ্রিম বেতন লেজার' : '3. Advance Salary Ledger'}</span>
-          </button>
-        )}
-        {subTab === 'payroll' && (
-          <button
-            type="button"
-            onClick={() => setSubTab('payroll')}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-xs cursor-pointer flex items-center gap-2"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>{language === 'bn' ? '৪. মাসিক পে-রোল প্রসেসিং' : '4. Monthly Payroll Processing'}</span>
-          </button>
-        )}
+            {resignedEmployees.length}
+          </span>
+        </button>
       </div>
 
       {/* ------------------------------------------------------------- */}
@@ -1234,6 +1588,518 @@ export const HrPayrollView: React.FC = () => {
       )}
 
       {/* ------------------------------------------------------------- */}
+      {/* SUBTAB: ATTENDANCE & MONTHLY ABSENCE REPORT                   */}
+      {/* ------------------------------------------------------------- */}
+      {subTab === 'attendance' && (
+        <div className="space-y-6">
+          {/* Panel 1: Daily Attendance & Absence Note Entry */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-gradient-to-r from-indigo-50/70 to-blue-50/40 dark:from-indigo-950/30 dark:to-slate-900">
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base flex items-center gap-2">
+                  <CalendarCheck className="w-5 h-5 text-indigo-600" />
+                  <span>{language === 'bn' ? 'দৈনিক উপস্থিতি ও অনুপস্থিতির নোট এন্ট্রি' : 'Daily Attendance & Absence Note Entry'}</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {language === 'bn'
+                    ? 'কোন কর্মচারী অনুপস্থিত থাকলে "অনুপস্থিত" বাটনে ক্লিক করে সরাসরি অনুপস্থিতির কারণ/নোট লিখে সেভ করুন।'
+                    : 'Mark each employee Present or Absent for the selected date and write an absence reason note whenever absent.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
+                  <Calendar className="w-4 h-4 text-indigo-600" />
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {language === 'bn' ? 'তারিখ:' : 'Date:'}
+                  </span>
+                  <input
+                    type="date"
+                    value={attendanceDate}
+                    onChange={e => {
+                      const nextDate = e.target.value || todayLocalStr;
+                      setAttendanceDate(nextDate);
+                      if (nextDate.length >= 7) {
+                        setAttendanceReportMonth(nextDate.slice(0, 7));
+                      }
+                    }}
+                    className="bg-transparent text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleMarkUnmarkedAllPresent}
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    {dailyAttendanceStats.unmarkedCount > 0
+                      ? (language === 'bn'
+                          ? `বাকিদের উপস্থিত করুন (${dailyAttendanceStats.unmarkedCount})`
+                          : `Mark Unmarked Present (${dailyAttendanceStats.unmarkedCount})`)
+                      : (language === 'bn' ? 'সবাইকে উপস্থিত করুন' : 'Mark All Present')}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Filter & Daily Summary Bar */}
+            <div className="p-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50">
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[200px] max-w-sm">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={attendanceSearch}
+                    onChange={e => setAttendanceSearch(e.target.value)}
+                    placeholder={language === 'bn' ? 'কর্মচারীর নাম, কোড বা পদবি খুঁজুন...' : 'Search employee name, code, role...'}
+                    className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                {departments.length > 0 && (
+                  <select
+                    value={attendanceDept}
+                    onChange={e => setAttendanceDept(e.target.value)}
+                    className="px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white cursor-pointer"
+                  >
+                    <option value="ALL">{language === 'bn' ? 'সকল বিভাগ' : 'All Departments'}</option>
+                    {departments.map(d => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex items-center flex-wrap gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+                  {language === 'bn' ? 'মোট:' : 'Total:'} <strong className="font-mono">{dailyAttendanceStats.total}</strong>
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800">
+                  {language === 'bn' ? 'উপস্থিত:' : 'Present:'} <strong className="font-mono">{dailyAttendanceStats.presentCount}</strong>
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 font-semibold border border-rose-200 dark:border-rose-800">
+                  {language === 'bn' ? 'অনুপস্থিত:' : 'Absent:'} <strong className="font-mono">{dailyAttendanceStats.absentCount}</strong>
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 font-semibold border border-amber-200 dark:border-amber-800">
+                  {language === 'bn' ? 'বাকি:' : 'Unmarked:'} <strong className="font-mono">{dailyAttendanceStats.unmarkedCount}</strong>
+                </span>
+              </div>
+            </div>
+
+            {/* Daily Attendance List */}
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {filteredAttendanceEmployees.length === 0 ? (
+                <div className="py-12 text-center text-slate-400">
+                  <Users className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                  <p className="text-sm font-semibold">
+                    {language === 'bn' ? 'কোনো সক্রিয় কর্মচারী পাওয়া যায়নি' : 'No active employees found'}
+                  </p>
+                </div>
+              ) : (
+                filteredAttendanceEmployees.map(emp => {
+                  const rec = attendanceMapForDate.get(emp.id);
+                  const draftKey = `${attendanceDate}_${emp.id}`;
+                  const draftNote =
+                    absenceNoteDrafts[draftKey] !== undefined
+                      ? absenceNoteDrafts[draftKey]
+                      : rec?.note || '';
+                  const isPresent = rec?.status === 'PRESENT';
+                  const isAbsent = rec?.status === 'ABSENT';
+                  const hasUnsavedNoteChange = isAbsent && (draftNote.trim() !== (rec?.note || '').trim());
+
+                  return (
+                    <div
+                      key={emp.id}
+                      className={`p-3.5 sm:px-5 transition-colors ${
+                        isAbsent
+                          ? 'bg-rose-50/40 dark:bg-rose-950/15'
+                          : isPresent
+                          ? 'bg-emerald-50/20 dark:bg-emerald-950/10'
+                          : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
+                      }`}
+                    >
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-full font-bold flex items-center justify-center text-xs shrink-0 ${
+                              isAbsent
+                                ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
+                                : isPresent
+                                ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {emp.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                              <span>{emp.name}</span>
+                              {emp.nameBn && <span className="text-slate-500 text-xs">({emp.nameBn})</span>}
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                                {emp.employeeCode}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
+                              <span>{emp.designation}</span>
+                              {emp.department && (
+                                <>
+                                  <span>•</span>
+                                  <span>{emp.department}</span>
+                                </>
+                              )}
+                              {emp.phone && (
+                                <>
+                                  <span>•</span>
+                                  <span className="font-mono">{emp.phone}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Status Toggle Buttons */}
+                        <div className="flex items-center gap-2 flex-wrap shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleEmployeeAttendance(emp, 'PRESENT')}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                              isPresent
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400 hover:text-emerald-600'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{language === 'bn' ? 'উপস্থিত' : 'Present'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleEmployeeAttendance(emp, 'ABSENT')}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                              isAbsent
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-rose-400 hover:text-rose-600'
+                            }`}
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>{language === 'bn' ? 'অনুপস্থিত' : 'Absent'}</span>
+                          </button>
+
+                          {rec && (
+                            <button
+                              type="button"
+                              onClick={() => deleteEmployeeAttendance(rec.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                              title={language === 'bn' ? 'এই দিনের এন্ট্রি মুছুন' : 'Clear attendance mark'}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Inline Absence Note Box (shown whenever employee is marked ABSENT) */}
+                      {isAbsent && (
+                        <div className="mt-3 md:ml-12 p-3 rounded-xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                          <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 text-xs font-bold shrink-0">
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>{language === 'bn' ? 'অনুপস্থিতির নোট:' : 'Absence Note:'}</span>
+                          </div>
+                          <input
+                            type="text"
+                            value={draftNote}
+                            onChange={e =>
+                              setAbsenceNoteDrafts(prev => ({
+                                ...prev,
+                                [draftKey]: e.target.value,
+                              }))
+                            }
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveAbsenceNoteForDate(emp, attendanceDate, draftNote);
+                              }
+                            }}
+                            placeholder={
+                              language === 'bn'
+                                ? 'অনুপস্থিতির কারণ বা নোট লিখুন (যেমন: অসুস্থতা, পারিবারিক জরুরি কাজ, ছুটি)...'
+                                : 'Write absence reason / note (e.g. Sick leave, personal work)...'
+                            }
+                            className="flex-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+                          />
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveAbsenceNoteForDate(emp, attendanceDate, draftNote)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                                hasUnsavedNoteChange || !rec?.note
+                                  ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                                  : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                              }`}
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>
+                                {hasUnsavedNoteChange || !rec?.note
+                                  ? (language === 'bn' ? 'নোট সেভ করুন' : 'Save Note')
+                                  : (language === 'bn' ? 'সেভ করা আছে ✓' : 'Saved ✓')}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Panel 2: Month-Wise Attendance & Absence Report */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-gradient-to-r from-slate-50 to-indigo-50/40 dark:from-slate-900 dark:to-indigo-950/20">
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base flex items-center gap-2">
+                  <FileSpreadsheet className="w-5 h-5 text-blue-600" />
+                  <span>
+                    {language === 'bn'
+                      ? `মাসভিত্তিক উপস্থিতি ও অনুপস্থিতি রিপোর্ট (${attendanceReportMonth})`
+                      : `Monthly Attendance & Absence Report (${attendanceReportMonth})`}
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {language === 'bn'
+                    ? 'যেকোনো মাস সিলেক্ট করলেই ওই মাসে কোন কর্মচারী কত দিন উপস্থিত এবং কত দিন অনুপস্থিত ছিল ও নোটসহ রিপোর্ট দেখাবে।'
+                    : 'Select any month to view each employee’s total Present days, Absent days, attendance rate, and absence notes.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-2 bg-white dark:bg-slate-800 border-2 border-indigo-200 dark:border-indigo-800 rounded-xl px-3 py-1.5">
+                  <Calendar className="w-4 h-4 text-indigo-600" />
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {language === 'bn' ? 'মাস সিলেক্ট করুন:' : 'Select Month:'}
+                  </span>
+                  <input
+                    type="month"
+                    value={attendanceReportMonth}
+                    onChange={e => setAttendanceReportMonth(e.target.value || currentMonthStr)}
+                    className="bg-transparent text-xs font-mono font-bold text-indigo-700 dark:text-indigo-300 focus:outline-none cursor-pointer"
+                  />
+                </div>
+
+                <label className="flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showOnlyAbsentInReport}
+                    onChange={e => setShowOnlyAbsentInReport(e.target.checked)}
+                    className="w-3.5 h-3.5 text-rose-600 rounded"
+                  />
+                  <span>{language === 'bn' ? 'শুধু অনুপস্থিতরা' : 'Only Absent Staff'}</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleExportAttendanceReportCSV}
+                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePrintAttendanceReport}
+                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{language === 'bn' ? 'রিপোর্ট প্রিন্ট' : 'Print Report'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Monthly Summary KPI Row */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40">
+              <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase">
+                  {language === 'bn' ? 'রিপোর্টভুক্ত কর্মচারী' : 'Employees in Report'}
+                </div>
+                <div className="text-xl font-black font-mono text-slate-900 dark:text-white mt-0.5">
+                  {monthlyAttendanceSummary.totalStaff}
+                </div>
+              </div>
+
+              <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-emerald-200 dark:border-emerald-900/50">
+                <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase">
+                  {language === 'bn' ? 'মোট উপস্থিত দিন' : 'Total Present Days'}
+                </div>
+                <div className="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  {monthlyAttendanceSummary.totalPresentDays}{' '}
+                  <span className="text-xs font-normal font-sans">{language === 'bn' ? 'দিন' : 'days'}</span>
+                </div>
+              </div>
+
+              <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-rose-200 dark:border-rose-900/50">
+                <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 uppercase">
+                  {language === 'bn' ? 'মোট অনুপস্থিত দিন' : 'Total Absent Days'}
+                </div>
+                <div className="text-xl font-black font-mono text-rose-600 dark:text-rose-400 mt-0.5">
+                  {monthlyAttendanceSummary.totalAbsentDays}{' '}
+                  <span className="text-xs font-normal font-sans">
+                    {language === 'bn'
+                      ? `দিন (${monthlyAttendanceSummary.employeesWithAbsences} জন)`
+                      : `days (${monthlyAttendanceSummary.employeesWithAbsences} staff)`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-indigo-200 dark:border-indigo-900/50">
+                <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase">
+                  {language === 'bn' ? 'গড় উপস্থিতির হার' : 'Avg Attendance Rate'}
+                </div>
+                <div className="text-xl font-black font-mono text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  {monthlyAttendanceSummary.avgAttendanceRate}%
+                </div>
+              </div>
+            </div>
+
+            {/* Monthly Report Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 text-[11px] uppercase font-bold border-b border-slate-200 dark:border-slate-700">
+                    <th className="py-3.5 px-4">{language === 'bn' ? 'কর্মচারী' : 'Employee'}</th>
+                    <th className="py-3.5 px-3 text-center">{language === 'bn' ? 'উপস্থিত (দিন)' : 'Present Days'}</th>
+                    <th className="py-3.5 px-3 text-center">{language === 'bn' ? 'অনুপস্থিত (দিন)' : 'Absent Days'}</th>
+                    <th className="py-3.5 px-3 text-center">{language === 'bn' ? 'মোট রেকর্ড ও হার' : 'Recorded & Rate'}</th>
+                    <th className="py-3.5 px-4">{language === 'bn' ? 'অনুপস্থিতির তারিখ ও নোট' : 'Absent Dates & Notes'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {monthlyAttendanceReportRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-slate-400">
+                        <CalendarCheck className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                        <p className="font-semibold text-sm text-slate-600 dark:text-slate-300">
+                          {language === 'bn'
+                            ? `${attendanceReportMonth} মাসের কোনো উপস্থিতি/অনুপস্থিতি তথ্য পাওয়া যায়নি`
+                            : `No attendance records found for ${attendanceReportMonth}`}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    monthlyAttendanceReportRows.map(row => (
+                      <tr key={row.emp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 align-top">
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-slate-900 dark:text-white">
+                            {row.emp.name}
+                            {row.emp.nameBn && <span className="text-slate-500 font-normal ml-1">({row.emp.nameBn})</span>}
+                          </div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span className="font-mono">{row.emp.employeeCode}</span>
+                            <span>•</span>
+                            <span>{row.emp.designation}</span>
+                            {row.emp.department && (
+                              <>
+                                <span>•</span>
+                                <span>{row.emp.department}</span>
+                              </>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-3 text-center">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            {row.presentDays} {language === 'bn' ? 'দিন' : 'd'}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-3 text-center">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold border ${
+                              row.absentDays > 0
+                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                : 'bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {row.absentDays} {language === 'bn' ? 'দিন' : 'd'}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-3 text-center">
+                          {row.totalRecorded > 0 ? (
+                            <div>
+                              <div className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                                {row.attendanceRate}%
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {row.totalRecorded} {language === 'bn' ? 'দিন রেকর্ড' : 'days'}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              {language === 'bn' ? 'রেকর্ড নেই' : 'No marks'}
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          {row.absentRecords.length === 0 ? (
+                            <span className="text-[11px] text-slate-400 italic">
+                              {language === 'bn' ? 'এই মাসে অনুপস্থিতি নেই' : 'No absences in this month'}
+                            </span>
+                          ) : (
+                            <div className="space-y-1.5 max-w-md">
+                              {row.absentRecords.map(abs => (
+                                <div
+                                  key={abs.id}
+                                  className="flex items-start justify-between gap-2 p-2 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/50"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-mono font-bold text-[11px] text-rose-700 dark:text-rose-300 mr-2">
+                                      {abs.date}
+                                    </span>
+                                    <span className="text-xs text-slate-700 dark:text-slate-200 break-words">
+                                      {abs.note ? abs.note : (
+                                        <span className="italic text-slate-400">
+                                          {language === 'bn' ? 'নোট লেখা হয়নি' : 'No note written'}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditingAbsenceModal({
+                                        employee: row.emp,
+                                        date: abs.date,
+                                        note: abs.note || '',
+                                      })
+                                    }
+                                    className="p-1 text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-900/50 rounded cursor-pointer shrink-0"
+                                    title={language === 'bn' ? 'অনুপস্থিতির নোট লিখুন / এডিট করুন' : 'Edit absence note'}
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
       {/* SUBTAB 3: ADVANCE SALARY LEDGER                               */}
       {/* ------------------------------------------------------------- */}
       {subTab === 'advance' && (
@@ -1473,7 +2339,7 @@ export const HrPayrollView: React.FC = () => {
                               <span className="text-slate-400 text-[11px]">({item.emp.nameBn})</span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                          <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
                             <span className="font-mono">{item.emp.employeeCode}</span>
                             <span>•</span>
                             <span>{item.emp.designation}</span>
@@ -1483,6 +2349,20 @@ export const HrPayrollView: React.FC = () => {
                                 <span>{item.emp.department}</span>
                               </>
                             )}
+                            {(() => {
+                              const attStat = payrollMonthAttendanceMap.get(item.emp.id);
+                              if (!attStat) return null;
+                              return (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
+                                    {language === 'bn'
+                                      ? `উপস্থিত: ${attStat.present} | অনুপস্থিত: ${attStat.absent}`
+                                      : `P: ${attStat.present} | A: ${attStat.absent}`}
+                                  </span>
+                                </>
+                              );
+                            })()}
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-mono font-medium text-slate-700 dark:text-slate-300">
@@ -2368,6 +3248,91 @@ export const HrPayrollView: React.FC = () => {
                   <span>
                     {language === 'bn' ? 'বেতন প্রদান নিশ্চিত করুন' : 'Confirm Salary Payment'}
                   </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: EDIT ABSENCE NOTE FROM MONTHLY REPORT                  */}
+      {/* ------------------------------------------------------------- */}
+      {editingAbsenceModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-rose-50/70 dark:bg-rose-950/30">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-rose-600" />
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                    {language === 'bn' ? 'অনুপস্থিতির নোট লিখুন / আপডেট করুন' : 'Edit Absence Note'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {editingAbsenceModal.employee.name} • <span className="font-mono">{editingAbsenceModal.date}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingAbsenceModal(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                handleSaveAbsenceNoteForDate(
+                  editingAbsenceModal.employee,
+                  editingAbsenceModal.date,
+                  editingAbsenceModal.note
+                );
+                const draftKey = `${editingAbsenceModal.date}_${editingAbsenceModal.employee.id}`;
+                setAbsenceNoteDrafts(prev => ({
+                  ...prev,
+                  [draftKey]: editingAbsenceModal.note,
+                }));
+                setEditingAbsenceModal(null);
+              }}
+              className="p-5 space-y-4 text-xs"
+            >
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  {language === 'bn' ? 'অনুপস্থিতির কারণ / বিস্তারিত নোট' : 'Reason / Note for Absence'}
+                </label>
+                <textarea
+                  rows={3}
+                  autoFocus
+                  value={editingAbsenceModal.note}
+                  onChange={e =>
+                    setEditingAbsenceModal(prev => (prev ? { ...prev, note: e.target.value } : null))
+                  }
+                  placeholder={
+                    language === 'bn'
+                      ? 'উদাহরণ: অসুস্থতার কারণে অনুপস্থিত, ফোন করে জানিয়েছেন...'
+                      : 'e.g. Sick leave, informed via phone...'
+                  }
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingAbsenceModal(null)}
+                  className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer font-medium"
+                >
+                  {language === 'bn' ? 'বাতিল' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{language === 'bn' ? 'নোট সেভ করুন' : 'Save Note'}</span>
                 </button>
               </div>
             </form>
