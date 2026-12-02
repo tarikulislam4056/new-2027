@@ -353,11 +353,19 @@ function save_snapshot_everywhere($pdo, $jsonStr, $storageDir, $backupsDir, $ext
 }
 
 function write_database_sql_everywhere($sqlContent, $storageDir, $externalStorageDir, $rootDir) {
-    @file_put_contents($storageDir . '/database.sql', $sqlContent, LOCK_EX);
-    if ($externalStorageDir) {
-        @file_put_contents($externalStorageDir . '/database.sql', $sqlContent, LOCK_EX);
+    $written = false;
+    if (@file_put_contents($storageDir . '/database.sql', $sqlContent, LOCK_EX) !== false) {
+        $written = true;
     }
-    @file_put_contents($rootDir . '/database.sql', $sqlContent, LOCK_EX);
+    if ($externalStorageDir) {
+        if (@file_put_contents($externalStorageDir . '/database.sql', $sqlContent, LOCK_EX) !== false) {
+            $written = true;
+        }
+    }
+    if (@file_put_contents($rootDir . '/database.sql', $sqlContent, LOCK_EX) !== false) {
+        $written = true;
+    }
+    return $written;
 }
 
 function split_sql_statements($sql) {
@@ -511,7 +519,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: company_settings\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `company_settings`;\n";
     $sql .= "CREATE TABLE `company_settings` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `name` varchar(255) NOT NULL,\n";
     $sql .= "  `nameBn` varchar(255) DEFAULT NULL,\n";
     $sql .= "  `slogan` varchar(255) DEFAULT NULL,\n";
@@ -583,7 +591,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: users\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `users`;\n";
     $sql .= "CREATE TABLE `users` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `username` varchar(100) NOT NULL,\n";
     $sql .= "  `password` varchar(255) NOT NULL,\n";
     $sql .= "  `fullName` varchar(150) NOT NULL,\n";
@@ -629,7 +637,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: categories\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `categories`;\n";
     $sql .= "CREATE TABLE `categories` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `name` varchar(150) NOT NULL,\n";
     $sql .= "  `nameBn` varchar(150) DEFAULT NULL,\n";
     $sql .= "  `code` varchar(50) DEFAULT NULL,\n";
@@ -660,7 +668,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: products\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `products`;\n";
     $sql .= "CREATE TABLE `products` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `sku` varchar(100) NOT NULL,\n";
     $sql .= "  `barcode` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `name` varchar(255) NOT NULL,\n";
@@ -708,7 +716,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: medicines\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `medicines`;\n";
     $sql .= "CREATE TABLE `medicines` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `medicine` varchar(255) NOT NULL,\n";
     $sql .= "  `medicine_name` varchar(255) NOT NULL,\n";
     $sql .= "  `sku` varchar(100) NOT NULL,\n";
@@ -823,7 +831,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: disease_categories\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `disease_categories`;\n";
     $sql .= "CREATE TABLE `disease_categories` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `name` varchar(150) NOT NULL,\n";
     $sql .= "  `nameBn` varchar(150) NOT NULL,\n";
     $sql .= "  `isDefault` tinyint(1) DEFAULT 0\n";
@@ -842,7 +850,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: disease_master\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `disease_master`;\n";
     $sql .= "CREATE TABLE `disease_master` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `diseaseName` varchar(255) NOT NULL,\n";
     $sql .= "  `diseaseNameBn` varchar(255) NOT NULL,\n";
     $sql .= "  `category` varchar(100) NOT NULL,\n";
@@ -874,7 +882,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: parties\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `parties`;\n";
     $sql .= "CREATE TABLE `parties` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `serialNumber` varchar(50) DEFAULT NULL,\n";
     $sql .= "  `type` varchar(50) NOT NULL DEFAULT 'CUSTOMER',\n";
     $sql .= "  `name` varchar(200) NOT NULL,\n";
@@ -924,7 +932,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: wallets\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `wallets`;\n";
     $sql .= "CREATE TABLE `wallets` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `name` varchar(100) NOT NULL,\n";
     $sql .= "  `nameBn` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `type` varchar(50) NOT NULL DEFAULT 'CASH',\n";
@@ -963,7 +971,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: sales_invoices\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `sales_invoices`;\n";
     $sql .= "CREATE TABLE `sales_invoices` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `invoiceNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `customerId` varchar(50) DEFAULT NULL,\n";
@@ -1030,7 +1038,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: sales_returns\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `sales_returns`;\n";
     $sql .= "CREATE TABLE `sales_returns` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `returnNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `originalInvoiceNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `invoiceId` varchar(50) NOT NULL,\n";
@@ -1074,7 +1082,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: quotations\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `quotations`;\n";
     $sql .= "CREATE TABLE `quotations` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `quotationNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `validUntil` varchar(50) DEFAULT NULL,\n";
@@ -1128,7 +1136,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: sales_orders\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `sales_orders`;\n";
     $sql .= "CREATE TABLE `sales_orders` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `orderNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `deliveryDate` varchar(50) DEFAULT NULL,\n";
@@ -1186,7 +1194,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: purchase_invoices\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `purchase_invoices`;\n";
     $sql .= "CREATE TABLE `purchase_invoices` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `billNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `supplierInvoiceNo` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
@@ -1245,7 +1253,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: purchase_returns\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `purchase_returns`;\n";
     $sql .= "CREATE TABLE `purchase_returns` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `returnNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `originalBillNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `purchaseId` varchar(50) NOT NULL,\n";
@@ -1289,7 +1297,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: purchase_orders\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `purchase_orders`;\n";
     $sql .= "CREATE TABLE `purchase_orders` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `poNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `supplierId` varchar(50) DEFAULT NULL,\n";
     $sql .= "  `supplierName` varchar(200) DEFAULT NULL,\n";
@@ -1331,7 +1339,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: deleted_sales_invoices\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `deleted_sales_invoices`;\n";
     $sql .= "CREATE TABLE `deleted_sales_invoices` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `invoiceNumber` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `deletedAt` varchar(50) DEFAULT NULL,\n";
     $sql .= "  `deletedBy` varchar(150) DEFAULT NULL,\n";
@@ -1360,7 +1368,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: deleted_purchase_invoices\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `deleted_purchase_invoices`;\n";
     $sql .= "CREATE TABLE `deleted_purchase_invoices` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `billNumber` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `deletedAt` varchar(50) DEFAULT NULL,\n";
     $sql .= "  `deletedBy` varchar(150) DEFAULT NULL,\n";
@@ -1389,7 +1397,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: installment_schemes\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `installment_schemes`;\n";
     $sql .= "CREATE TABLE `installment_schemes` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `schemeNumber` varchar(100) NOT NULL,\n";
     $sql .= "  `customerId` varchar(50) NOT NULL,\n";
     $sql .= "  `customerName` varchar(200) NOT NULL,\n";
@@ -1457,7 +1465,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: expense_categories\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `expense_categories`;\n";
     $sql .= "CREATE TABLE `expense_categories` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `name` varchar(150) NOT NULL,\n";
     $sql .= "  `nameBn` varchar(150) DEFAULT NULL,\n";
     $sql .= "  `code` varchar(50) NOT NULL,\n";
@@ -1488,7 +1496,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: expense_vouchers\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `expense_vouchers`;\n";
     $sql .= "CREATE TABLE `expense_vouchers` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `voucherNo` varchar(100) NOT NULL,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `categoryId` varchar(50) NOT NULL,\n";
@@ -1534,7 +1542,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: employees\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `employees`;\n";
     $sql .= "CREATE TABLE `employees` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `employeeCode` varchar(50) NOT NULL,\n";
     $sql .= "  `name` varchar(150) NOT NULL,\n";
     $sql .= "  `nameBn` varchar(150) DEFAULT NULL,\n";
@@ -1638,7 +1646,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: advance_salaries\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `advance_salaries`;\n";
     $sql .= "CREATE TABLE `advance_salaries` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `voucherNo` varchar(100) NOT NULL,\n";
     $sql .= "  `employeeId` varchar(50) NOT NULL,\n";
     $sql .= "  `employeeName` varchar(150) NOT NULL,\n";
@@ -1680,7 +1688,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: payroll_history\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `payroll_history`;\n";
     $sql .= "CREATE TABLE `payroll_history` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `payrollMonth` varchar(50) NOT NULL,\n";
     $sql .= "  `employeeId` varchar(50) NOT NULL,\n";
     $sql .= "  `employeeName` varchar(150) NOT NULL,\n";
@@ -1750,7 +1758,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: daybook_entries\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `daybook_entries`;\n";
     $sql .= "CREATE TABLE `daybook_entries` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `voucherNo` varchar(100) NOT NULL,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `type` varchar(50) NOT NULL,\n";
@@ -1798,7 +1806,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: cash_adjustments\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `cash_adjustments`;\n";
     $sql .= "CREATE TABLE `cash_adjustments` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `voucherNo` varchar(100) NOT NULL,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `type` varchar(50) NOT NULL,\n";
@@ -1836,7 +1844,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: expired_return_logs\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `expired_return_logs`;\n";
     $sql .= "CREATE TABLE `expired_return_logs` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `productId` varchar(50) NOT NULL,\n";
     $sql .= "  `productName` varchar(255) NOT NULL,\n";
@@ -1882,7 +1890,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: activity_logs\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `activity_logs`;\n";
     $sql .= "CREATE TABLE `activity_logs` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `timestamp` varchar(50) NOT NULL,\n";
     $sql .= "  `userId` varchar(50) DEFAULT NULL,\n";
     $sql .= "  `userName` varchar(150) DEFAULT NULL,\n";
@@ -1926,7 +1934,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: sms_config\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `sms_config`;\n";
     $sql .= "CREATE TABLE `sms_config` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `enabled` tinyint(1) NOT NULL DEFAULT 0,\n";
     $sql .= "  `provider` varchar(100) NOT NULL,\n";
     $sql .= "  `apiUrl` text DEFAULT NULL,\n";
@@ -1991,7 +1999,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: sms_logs\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `sms_logs`;\n";
     $sql .= "CREATE TABLE `sms_logs` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `recipientPhone` varchar(50) NOT NULL,\n";
     $sql .= "  `recipientName` varchar(150) DEFAULT NULL,\n";
     $sql .= "  `message` text NOT NULL,\n";
@@ -2026,7 +2034,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: warranty_policies\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `warranty_policies`;\n";
     $sql .= "CREATE TABLE `warranty_policies` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `name` varchar(150) NOT NULL,\n";
     $sql .= "  `nameBn` varchar(150) DEFAULT NULL,\n";
     $sql .= "  `duration` int(11) NOT NULL DEFAULT 1,\n";
@@ -2059,7 +2067,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: warranty_records\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `warranty_records`;\n";
     $sql .= "CREATE TABLE `warranty_records` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `warrantyCode` varchar(100) NOT NULL,\n";
     $sql .= "  `invoiceId` varchar(50) NOT NULL,\n";
     $sql .= "  `invoiceNumber` varchar(100) NOT NULL,\n";
@@ -2119,7 +2127,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "-- --------------------------------------------------------\n-- Table: warranty_claims\n-- --------------------------------------------------------\n";
     $sql .= "DROP TABLE IF EXISTS `warranty_claims`;\n";
     $sql .= "CREATE TABLE `warranty_claims` (\n";
-    $sql .= "  `id` varchar(50) NOT NULL PRIMARY KEY,\n";
+    $sql .= "  `id` varchar(100) NOT NULL PRIMARY KEY,\n";
     $sql .= "  `claimTicketNo` varchar(100) NOT NULL,\n";
     $sql .= "  `warrantyRecordId` varchar(50) DEFAULT NULL,\n";
     $sql .= "  `invoiceNumber` varchar(100) NOT NULL,\n";
@@ -2195,6 +2203,24 @@ switch ($action) {
         $backupsList = is_dir($backupsDir) ? @glob($backupsDir . '/*.json') : [];
         $best = load_best_snapshot($pdo, $storageDir, $externalStorageDir, __DIR__);
 
+        $sqlCandidates = array_filter([
+            $storageDir . '/database.sql',
+            $externalStorageDir ? ($externalStorageDir . '/database.sql') : null,
+            __DIR__ . '/database.sql',
+        ]);
+        $activeSqlPath = null;
+        $bestSqlMtime = -1;
+        foreach ($sqlCandidates as $cand) {
+            if ($cand && file_exists($cand)) {
+                $mt = (int)@filemtime($cand);
+                if ($mt >= $bestSqlMtime) {
+                    $bestSqlMtime = $mt;
+                    $activeSqlPath = $cand;
+                }
+            }
+        }
+        $sqlWritable = is_writable($storageDir) || is_writable(__DIR__);
+
         echo safe_json_encode([
             'status' => 'online',
             'app' => 'DokanPro Enterprise ERP API',
@@ -2202,6 +2228,10 @@ switch ($action) {
             'developer' => 'Md. Tarikul Islam (Phone: 01312305225, Sherpur, Sadar, Sherpur)',
             'db_connected' => $dbConnected,
             'db_error' => $dbError,
+            'sql_file_connected' => ($activeSqlPath !== null || $sqlWritable),
+            'sql_file_exists' => ($activeSqlPath !== null),
+            'sql_file_size' => $activeSqlPath ? (int)@filesize($activeSqlPath) : 0,
+            'sql_file_updated_at' => ($activeSqlPath && $bestSqlMtime > 0) ? date('Y-m-d H:i:s', $bestSqlMtime) : null,
             'storage_protected' => is_dir($storageDir) && is_writable($storageDir),
             'external_backup_active' => $externalStorageDir !== null && is_dir($externalStorageDir),
             'active_snapshot_source' => $best['source'],
@@ -2418,7 +2448,7 @@ switch ($action) {
 
             // 2. Generate complete 34-table MySQL database.sql & write everywhere
             $sqlContent = generate_full_sql_dump_php($input);
-            write_database_sql_everywhere($sqlContent, $storageDir, $externalStorageDir, __DIR__);
+            $sqlFileWritten = write_database_sql_everywhere($sqlContent, $storageDir, $externalStorageDir, __DIR__);
 
             // 3. Persist all relational tables cleanly into MySQL statement-by-statement
             $sqlExec = execute_sql_dump_on_pdo($pdo, $sqlContent);
@@ -2431,6 +2461,7 @@ switch ($action) {
                 'success' => true,
                 'message' => 'All ERP data synced, protected snapshot saved, and MySQL/database.sql updated successfully.',
                 'db_synced' => $dbSynced,
+                'sql_file_synced' => $sqlFileWritten,
                 'db_error' => $dbError,
                 'sql_statements_executed' => $sqlExec['executed'],
                 'sql_statements_failed' => $sqlExec['failed'],

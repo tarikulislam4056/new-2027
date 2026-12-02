@@ -1,6 +1,6 @@
 -- =========================================================================
 -- DokanPro Enterprise ERP - Production-Grade MySQL/MariaDB Database Dump
--- Generated At : 2026-11-23T04:26:15.029Z (23/11/2026)
+-- Generated At : 2026-12-02T06:17:32.786Z (02/12/2026)
 -- Developer    : Md. Tarikul Islam
 -- Phone        : 01312305225
 -- Address      : Sherpur, Sadar, Sherpur
@@ -24,7 +24,7 @@ SET time_zone = "+06:00";
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `company_settings`;
 CREATE TABLE `company_settings` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `name` varchar(255) NOT NULL,
   `nameBn` varchar(255) DEFAULT NULL,
   `slogan` varchar(255) DEFAULT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE `company_settings` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `users`;
 CREATE TABLE `users` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `username` varchar(100) NOT NULL UNIQUE,
   `password` varchar(255) NOT NULL,
   `fullName` varchar(150) NOT NULL,
@@ -84,7 +84,7 @@ CREATE TABLE `users` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `categories`;
 CREATE TABLE `categories` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `name` varchar(150) NOT NULL,
   `nameBn` varchar(150) DEFAULT NULL,
   `code` varchar(50) DEFAULT NULL,
@@ -99,7 +99,7 @@ CREATE TABLE `categories` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `products`;
 CREATE TABLE `products` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `sku` varchar(100) NOT NULL UNIQUE,
   `barcode` varchar(100) DEFAULT NULL,
   `name` varchar(255) NOT NULL,
@@ -148,7 +148,7 @@ CREATE TABLE `products` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `medicines`;
 CREATE TABLE `medicines` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `medicine` varchar(255) NOT NULL,
   `medicine_name` varchar(255) NOT NULL,
   `sku` varchar(100) NOT NULL,
@@ -174,7 +174,7 @@ CREATE TABLE `medicines` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `disease_categories`;
 CREATE TABLE `disease_categories` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `name` varchar(150) NOT NULL,
   `nameBn` varchar(150) NOT NULL,
   `isDefault` tinyint(1) DEFAULT 0
@@ -185,7 +185,7 @@ CREATE TABLE `disease_categories` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `disease_master`;
 CREATE TABLE `disease_master` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `diseaseName` varchar(255) NOT NULL,
   `diseaseNameBn` varchar(255) NOT NULL,
   `category` varchar(100) NOT NULL,
@@ -200,7 +200,7 @@ CREATE TABLE `disease_master` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `parties`;
 CREATE TABLE `parties` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `serialNumber` varchar(50) DEFAULT NULL,
   `type` enum('CUSTOMER','SUPPLIER') NOT NULL DEFAULT 'CUSTOMER',
   `name` varchar(200) NOT NULL,
@@ -224,7 +224,7 @@ CREATE TABLE `parties` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `wallets`;
 CREATE TABLE `wallets` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `name` varchar(100) NOT NULL,
   `nameBn` varchar(100) DEFAULT NULL,
   `type` varchar(50) NOT NULL DEFAULT 'CASH',
@@ -243,7 +243,7 @@ CREATE TABLE `wallets` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `sales_invoices`;
 CREATE TABLE `sales_invoices` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `invoiceNumber` varchar(100) NOT NULL UNIQUE,
   `date` varchar(50) NOT NULL,
   `customerId` varchar(50) DEFAULT NULL,
@@ -275,7 +275,7 @@ CREATE TABLE `sales_invoices` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `sales_returns`;
 CREATE TABLE `sales_returns` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `returnNumber` varchar(100) NOT NULL UNIQUE,
   `originalInvoiceNumber` varchar(100) NOT NULL,
   `invoiceId` varchar(50) NOT NULL,
@@ -296,7 +296,7 @@ CREATE TABLE `sales_returns` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `quotations`;
 CREATE TABLE `quotations` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `quotationNumber` varchar(100) NOT NULL UNIQUE,
   `date` varchar(50) NOT NULL,
   `validUntil` varchar(50) DEFAULT NULL,
@@ -322,7 +322,7 @@ CREATE TABLE `quotations` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `sales_orders`;
 CREATE TABLE `sales_orders` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `orderNumber` varchar(100) NOT NULL UNIQUE,
   `date` varchar(50) NOT NULL,
   `deliveryDate` varchar(50) DEFAULT NULL,
@@ -350,7 +350,7 @@ CREATE TABLE `sales_orders` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `purchase_invoices`;
 CREATE TABLE `purchase_invoices` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `billNumber` varchar(100) NOT NULL UNIQUE,
   `supplierInvoiceNo` varchar(100) DEFAULT NULL,
   `date` varchar(50) NOT NULL,
@@ -378,7 +378,7 @@ CREATE TABLE `purchase_invoices` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `purchase_returns`;
 CREATE TABLE `purchase_returns` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `returnNumber` varchar(100) NOT NULL UNIQUE,
   `originalBillNumber` varchar(100) NOT NULL,
   `purchaseId` varchar(50) NOT NULL,
@@ -399,7 +399,7 @@ CREATE TABLE `purchase_returns` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `purchase_orders`;
 CREATE TABLE `purchase_orders` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `poNumber` varchar(100) NOT NULL UNIQUE,
   `supplierId` varchar(50) DEFAULT NULL,
   `supplierName` varchar(200) DEFAULT NULL,
@@ -419,7 +419,7 @@ CREATE TABLE `purchase_orders` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `deleted_sales_invoices`;
 CREATE TABLE `deleted_sales_invoices` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `invoiceNumber` varchar(100) DEFAULT NULL,
   `deletedAt` varchar(50) DEFAULT NULL,
   `deletedBy` varchar(150) DEFAULT NULL,
@@ -428,11 +428,24 @@ CREATE TABLE `deleted_sales_invoices` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
+-- Table structure for `deleted_purchase_invoices`
+-- --------------------------------------------------------
+DROP TABLE IF EXISTS `deleted_purchase_invoices`;
+CREATE TABLE `deleted_purchase_invoices` (
+  `id` varchar(100) NOT NULL PRIMARY KEY,
+  `billNumber` varchar(100) DEFAULT NULL,
+  `deletedAt` varchar(50) DEFAULT NULL,
+  `deletedBy` varchar(150) DEFAULT NULL,
+  `reason` text DEFAULT NULL,
+  `originalPurchase_json` longtext DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
 -- Table structure for `installment_schemes` (EMI/Kisti)
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `installment_schemes`;
 CREATE TABLE `installment_schemes` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `schemeNumber` varchar(100) NOT NULL UNIQUE,
   `customerId` varchar(50) NOT NULL,
   `customerName` varchar(200) NOT NULL,
@@ -465,7 +478,7 @@ CREATE TABLE `installment_schemes` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `expense_categories`;
 CREATE TABLE `expense_categories` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `name` varchar(150) NOT NULL,
   `nameBn` varchar(150) DEFAULT NULL,
   `code` varchar(50) NOT NULL UNIQUE,
@@ -480,7 +493,7 @@ CREATE TABLE `expense_categories` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `expense_vouchers`;
 CREATE TABLE `expense_vouchers` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `voucherNo` varchar(100) NOT NULL,
   `date` varchar(50) NOT NULL,
   `categoryId` varchar(50) NOT NULL,
@@ -502,7 +515,7 @@ CREATE TABLE `expense_vouchers` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `employees`;
 CREATE TABLE `employees` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `employeeCode` varchar(50) NOT NULL UNIQUE,
   `name` varchar(150) NOT NULL,
   `nameBn` varchar(150) DEFAULT NULL,
@@ -531,11 +544,29 @@ CREATE TABLE `employees` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
+-- Table structure for `employee_attendances`
+-- --------------------------------------------------------
+DROP TABLE IF EXISTS `employee_attendances`;
+CREATE TABLE `employee_attendances` (
+  `id` varchar(80) NOT NULL PRIMARY KEY,
+  `employeeId` varchar(50) NOT NULL,
+  `date` varchar(50) NOT NULL,
+  `status` varchar(30) NOT NULL DEFAULT 'PRESENT',
+  `checkInTime` varchar(30) DEFAULT NULL,
+  `checkOutTime` varchar(30) DEFAULT NULL,
+  `overtimeHours` decimal(6,2) DEFAULT 0.00,
+  `note` text DEFAULT NULL,
+  `markedBy` varchar(100) DEFAULT NULL,
+  `updatedAt` varchar(100) DEFAULT NULL,
+  KEY `idx_att_emp_date` (`employeeId`, `date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
 -- Table structure for `advance_salaries`
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `advance_salaries`;
 CREATE TABLE `advance_salaries` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `voucherNo` varchar(100) NOT NULL,
   `employeeId` varchar(50) NOT NULL,
   `employeeName` varchar(150) NOT NULL,
@@ -555,7 +586,7 @@ CREATE TABLE `advance_salaries` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `payroll_history`;
 CREATE TABLE `payroll_history` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `payrollMonth` varchar(50) NOT NULL,
   `employeeId` varchar(50) NOT NULL,
   `employeeName` varchar(150) NOT NULL,
@@ -589,7 +620,7 @@ CREATE TABLE `payroll_history` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `daybook_entries`;
 CREATE TABLE `daybook_entries` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `voucherNo` varchar(100) NOT NULL,
   `date` varchar(50) NOT NULL,
   `type` varchar(50) NOT NULL,
@@ -612,7 +643,7 @@ CREATE TABLE `daybook_entries` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `cash_adjustments`;
 CREATE TABLE `cash_adjustments` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `voucherNo` varchar(100) NOT NULL,
   `date` varchar(50) NOT NULL,
   `type` varchar(50) NOT NULL,
@@ -630,7 +661,7 @@ CREATE TABLE `cash_adjustments` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `expired_return_logs`;
 CREATE TABLE `expired_return_logs` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `date` varchar(50) NOT NULL,
   `productId` varchar(50) NOT NULL,
   `productName` varchar(255) NOT NULL,
@@ -652,7 +683,7 @@ CREATE TABLE `expired_return_logs` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `activity_logs`;
 CREATE TABLE `activity_logs` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `timestamp` varchar(50) NOT NULL,
   `userId` varchar(50) DEFAULT NULL,
   `userName` varchar(150) DEFAULT NULL,
@@ -670,7 +701,7 @@ CREATE TABLE `activity_logs` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `sms_config`;
 CREATE TABLE `sms_config` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `enabled` tinyint(1) NOT NULL DEFAULT 0,
   `provider` varchar(100) NOT NULL,
   `apiUrl` text DEFAULT NULL,
@@ -704,7 +735,7 @@ CREATE TABLE `sms_config` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `sms_logs`;
 CREATE TABLE `sms_logs` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `recipientPhone` varchar(50) NOT NULL,
   `recipientName` varchar(150) DEFAULT NULL,
   `message` text NOT NULL,
@@ -721,7 +752,7 @@ CREATE TABLE `sms_logs` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `warranty_policies`;
 CREATE TABLE `warranty_policies` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `name` varchar(150) NOT NULL,
   `nameBn` varchar(150) DEFAULT NULL,
   `duration` int(11) NOT NULL DEFAULT 1,
@@ -737,7 +768,7 @@ CREATE TABLE `warranty_policies` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `warranty_records`;
 CREATE TABLE `warranty_records` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `warrantyCode` varchar(100) NOT NULL UNIQUE,
   `invoiceId` varchar(50) NOT NULL,
   `invoiceNumber` varchar(100) NOT NULL,
@@ -766,7 +797,7 @@ CREATE TABLE `warranty_records` (
 -- --------------------------------------------------------
 DROP TABLE IF EXISTS `warranty_claims`;
 CREATE TABLE `warranty_claims` (
-  `id` varchar(50) NOT NULL PRIMARY KEY,
+  `id` varchar(100) NOT NULL PRIMARY KEY,
   `claimTicketNo` varchar(100) NOT NULL UNIQUE,
   `warrantyRecordId` varchar(50) DEFAULT NULL,
   `invoiceNumber` varchar(100) NOT NULL,
@@ -832,6 +863,52 @@ INSERT INTO `company_settings` (`id`, `name`, `nameBn`, `slogan`, `phone`, `emai
 INSERT INTO `users` (`id`, `username`, `password`, `fullName`, `role`, `email`, `phone`, `isActive`, `permissions_json`, `subPermissions_json`, `avatar`, `lastLogin`, `lowStockEmailAlerts`, `lowStockSmsAlerts`) VALUES
   ('usr-1', 'admin', '123', 'System Administrator (অ্যাডমিন)', 'ADMIN', 'silvait2000@gmail.com', '01711-234567', 1, '["ALL"]', '[]', '', '', 1, 1);
 
+-- Dumping data for table `categories` (1 records)
+INSERT INTO `categories` (`id`, `name`, `nameBn`, `code`, `description`, `icon`, `createdBy`) VALUES
+  ('cat-1795491019551-0', 'General', 'General', 'GENERAL', '', 'folder', 'usr-1');
+
+-- Dumping data for table `products` (18 records)
+INSERT INTO `products` (`id`, `sku`, `barcode`, `name`, `nameBn`, `medicine`, `medicine_name`, `categoryId`, `categoryName`, `purchasePrice`, `salesPrice`, `discount`, `discountType`, `expDate`, `generic`, `manufacturer`, `dosageForm`, `strength`, `rackLocation`, `stripSize`, `diseases_json`, `dosageSchedule`, `mealTiming`, `duration`, `instructions`, `precautions`, `reorderLevel`, `stock`, `unit`, `batchNumber`, `batches_json`, `image`, `imageUrl`, `description`, `hasWarranty`, `warrantyDuration`, `warrantyUnit`, `warrantyType`, `warrantyTerms`, `requiresSerialNo`, `createdBy`, `created_at`) VALUES
+  ('prod-1795491019551-0-mw8', 'P&G_0929', '3844740978442', 'Gillette WILKINSON DE 5s Blade-(22224495)', 'Gillette WILKINSON DE 5s Blade-(22224495)', 'Gillette WILKINSON DE 5s Blade-(22224495)', 'Gillette WILKINSON DE 5s Blade-(22224495)', 'cat-1795491019551-0', 'General', 5, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 50, 'Pcs', 'PR-261026-1302069-1-1744024', '[{"id":"batch-1795491289970-mij8i","batchNumber":"PR-261026-1302069-1-1744024","expDate":"","mfgDate":"","purchaseDate":"2026-11-24","purchaseInvoiceNo":"PUR-2026-0001","purchasePrice":5,"salesPrice":0,"stock":25,"initialStock":100,"supplierId":"supplier-1795491150813","supplierName":"মোঃ বোরহান উদ্দিন","createdAt":"2026-11-24 09:34:49"}]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-1-9fe', 'P&G_0938', '9674183451921', 'Gillette Guard Razor-(82426149)', 'Gillette Guard Razor-(82426149)', 'Gillette Guard Razor-(82426149)', 'Gillette Guard Razor-(82426149)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261018-1302069-1-1757656', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-2-5cz', 'P&G_0915', '9531587058753', 'Gillette Blue 3 Disposable Razor-(58617506)', 'Gillette Blue 3 Disposable Razor-(58617506)', 'Gillette Blue 3 Disposable Razor-(58617506)', 'Gillette Blue 3 Disposable Razor-(58617506)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-260924-1302069-1-1690187', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-3-kcv', 'P7G_0933', '8955315719233', 'Head & Shoulders Mini Pack Sml_Daily Cool-(96187618)', 'Head & Shoulders Mini Pack Sml_Daily Cool-(96187618)', 'Head & Shoulders Mini Pack Sml_Daily Cool-(96187618)', 'Head & Shoulders Mini Pack Sml_Daily Cool-(96187618)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261025-1302069-1-1746899', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-4-5yu', 'P&G_0918', '4867024381352', 'Head & Shoulders Shampoo_Smooth & Silky_340ml +72ml FREE_INDIA-(51169850)', 'Head & Shoulders Shampoo_Smooth & Silky_340ml +72ml FREE_INDIA-(51169850)', 'Head & Shoulders Shampoo_Smooth & Silky_340ml +72ml FREE_INDIA-(51169850)', 'Head & Shoulders Shampoo_Smooth & Silky_340ml +72ml FREE_INDIA-(51169850)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261012-1302069-1-1704086', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-5-bta', 'P&G_0923', '9811220953418', 'Pantene Shampoo_Hairfall Control_340ml_INDIA-(51178431)', 'Pantene Shampoo_Hairfall Control_340ml_INDIA-(51178431)', 'Pantene Shampoo_Hairfall Control_340ml_INDIA-(51178431)', 'Pantene Shampoo_Hairfall Control_340ml_INDIA-(51178431)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-260927-1302069-2-1704091', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-6-25y', 'P&G_0926', '6238812854080', 'Pantene Shampoo_Hairfall Control_75ml_INDIA (Pcs)(62786475)', 'Pantene Shampoo_Hairfall Control_75ml_INDIA (Pcs)(62786475)', 'Pantene Shampoo_Hairfall Control_75ml_INDIA (Pcs)(62786475)', 'Pantene Shampoo_Hairfall Control_75ml_INDIA (Pcs)(62786475)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-260930-1302069-2-1712961', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-11-v2t', 'P&G_0930', '9166683199286', 'Gillette Regular Foam 50ml-(95847265)', 'Gillette Regular Foam 50ml-(95847265)', 'Gillette Regular Foam 50ml-(95847265)', 'Gillette Regular Foam 50ml-(95847265)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261105-1302069-1-1746887', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-12-ctb', 'P&G_0940', '4363517113031', 'Pantene Shampoo_Silky Smooth180ml_INDIA-11250285)', 'Pantene Shampoo_Silky Smooth180ml_INDIA-11250285)', 'Pantene Shampoo_Silky Smooth180ml_INDIA-11250285)', 'Pantene Shampoo_Silky Smooth180ml_INDIA-11250285)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261018-1302069-3-1776404', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-13-d39', 'P&G_0939', '1203063567435', 'Pantene Shampoo_Hairfall Control_180ml_INDIA-11160286)', 'Pantene Shampoo_Hairfall Control_180ml_INDIA-11160286)', 'Pantene Shampoo_Hairfall Control_180ml_INDIA-11160286)', 'Pantene Shampoo_Hairfall Control_180ml_INDIA-11160286)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261108-1302069-1-1776377', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-14-0at', 'P&G_0942', '5870880755576', 'WHISPER ULTRA_6s_INDIA-(13276843)', 'WHISPER ULTRA_6s_INDIA-(13276843)', 'WHISPER ULTRA_6s_INDIA-(13276843)', 'WHISPER ULTRA_6s_INDIA-(13276843)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261101-1302069-1-1787504', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-15-qi3', 'P&G_0943', '7024474756327', 'WHISPER ULTRA_15s_INDIA-(13368503)', 'WHISPER ULTRA_15s_INDIA-(13368503)', 'WHISPER ULTRA_15s_INDIA-(13368503)', 'WHISPER ULTRA_15s_INDIA-(13368503)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261101-1302069-1-1787508', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-17-v65', 'P&G_0904', '9033938209756', 'Gillette Classic Shave Foam 200ml_ORIGINAL-(58597086)', 'Gillette Classic Shave Foam 200ml_ORIGINAL-(58597086)', 'Gillette Classic Shave Foam 200ml_ORIGINAL-(58597086)', 'Gillette Classic Shave Foam 200ml_ORIGINAL-(58597086)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-260927-1302069-3-1690175', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-18-pmh', 'P&G_0903', '9695081512440', 'Gillette Classic Shave Foam 200ml_SENSITIVE SKIN-(58595209)', 'Gillette Classic Shave Foam 200ml_SENSITIVE SKIN-(58595209)', 'Gillette Classic Shave Foam 200ml_SENSITIVE SKIN-(58595209)', 'Gillette Classic Shave Foam 200ml_SENSITIVE SKIN-(58595209)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-260924-1302069-2-1690174', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-19-byh', 'P&G_0902', '9467211054458', 'Gillette Series Shave Gel 200ml_SENSITIVE SKIN-(58593401)', 'Gillette Series Shave Gel 200ml_SENSITIVE SKIN-(58593401)', 'Gillette Series Shave Gel 200ml_SENSITIVE SKIN-(58593401)', 'Gillette Series Shave Gel 200ml_SENSITIVE SKIN-(58593401)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261118-1399954-1-1690173', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-20-bre', 'P&G_0901', '6496503096667', 'Gillette Series Shave Gel 200ml_MOISTURISING�(58591518)', 'Gillette Series Shave Gel 200ml_MOISTURISING�(58591518)', 'Gillette Series Shave Gel 200ml_MOISTURISING�(58591518)', 'Gillette Series Shave Gel 200ml_MOISTURISING�(58591518)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261118-1399954-1-1690172', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-21-f49', 'P&G_0912', '3188022385972', 'Gillette FUSIONS RAZOR-(58611905)', 'Gillette FUSIONS RAZOR-(58611905)', 'Gillette FUSIONS RAZOR-(58611905)', 'Gillette FUSIONS RAZOR-(58611905)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-261012-1302069-1-1690183', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24'),
+  ('prod-1795491019551-22-3bi', 'P&G_0907', '4859906048865', 'Gillette Mach3 RAZOR-(58602742)', 'Gillette Mach3 RAZOR-(58602742)', 'Gillette Mach3 RAZOR-(58602742)', 'Gillette Mach3 RAZOR-(58602742)', 'cat-1795491019551-0', 'General', 0, 0, 0, 'flat', '', '', '', '', '', '', NULL, '[]', '', '', '', '', '', 5, 0, 'Pcs', 'PR-260922-1302069-2-1690178', '[]', '', '', '', 0, NULL, '', '', '', 0, 'usr-1', '2026-11-24');
+
+-- Dumping data for table `medicines` (18 records)
+INSERT INTO `medicines` (`id`, `medicine`, `medicine_name`, `sku`, `barcode`, `generic`, `brand`, `manufacturer`, `strength`, `dosage_form`, `category`, `purchase_price`, `sales_price`, `stock`, `unit`, `exp_date`, `batch_no`, `rack_location`, `created_at`) VALUES
+  ('prod-1795491019551-0-mw8', 'Gillette WILKINSON DE 5s Blade-(22224495)', 'Gillette WILKINSON DE 5s Blade-(22224495)', 'P&G_0929', '3844740978442', '', '', '', '', '', 'General', 5, 0, 50, 'Pcs', '', 'PR-261026-1302069-1-1744024', '', '2026-11-24'),
+  ('prod-1795491019551-1-9fe', 'Gillette Guard Razor-(82426149)', 'Gillette Guard Razor-(82426149)', 'P&G_0938', '9674183451921', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261018-1302069-1-1757656', '', '2026-11-24'),
+  ('prod-1795491019551-2-5cz', 'Gillette Blue 3 Disposable Razor-(58617506)', 'Gillette Blue 3 Disposable Razor-(58617506)', 'P&G_0915', '9531587058753', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-260924-1302069-1-1690187', '', '2026-11-24'),
+  ('prod-1795491019551-3-kcv', 'Head & Shoulders Mini Pack Sml_Daily Cool-(96187618)', 'Head & Shoulders Mini Pack Sml_Daily Cool-(96187618)', 'P7G_0933', '8955315719233', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261025-1302069-1-1746899', '', '2026-11-24'),
+  ('prod-1795491019551-4-5yu', 'Head & Shoulders Shampoo_Smooth & Silky_340ml +72ml FREE_INDIA-(51169850)', 'Head & Shoulders Shampoo_Smooth & Silky_340ml +72ml FREE_INDIA-(51169850)', 'P&G_0918', '4867024381352', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261012-1302069-1-1704086', '', '2026-11-24'),
+  ('prod-1795491019551-5-bta', 'Pantene Shampoo_Hairfall Control_340ml_INDIA-(51178431)', 'Pantene Shampoo_Hairfall Control_340ml_INDIA-(51178431)', 'P&G_0923', '9811220953418', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-260927-1302069-2-1704091', '', '2026-11-24'),
+  ('prod-1795491019551-6-25y', 'Pantene Shampoo_Hairfall Control_75ml_INDIA (Pcs)(62786475)', 'Pantene Shampoo_Hairfall Control_75ml_INDIA (Pcs)(62786475)', 'P&G_0926', '6238812854080', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-260930-1302069-2-1712961', '', '2026-11-24'),
+  ('prod-1795491019551-11-v2t', 'Gillette Regular Foam 50ml-(95847265)', 'Gillette Regular Foam 50ml-(95847265)', 'P&G_0930', '9166683199286', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261105-1302069-1-1746887', '', '2026-11-24'),
+  ('prod-1795491019551-12-ctb', 'Pantene Shampoo_Silky Smooth180ml_INDIA-11250285)', 'Pantene Shampoo_Silky Smooth180ml_INDIA-11250285)', 'P&G_0940', '4363517113031', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261018-1302069-3-1776404', '', '2026-11-24'),
+  ('prod-1795491019551-13-d39', 'Pantene Shampoo_Hairfall Control_180ml_INDIA-11160286)', 'Pantene Shampoo_Hairfall Control_180ml_INDIA-11160286)', 'P&G_0939', '1203063567435', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261108-1302069-1-1776377', '', '2026-11-24'),
+  ('prod-1795491019551-14-0at', 'WHISPER ULTRA_6s_INDIA-(13276843)', 'WHISPER ULTRA_6s_INDIA-(13276843)', 'P&G_0942', '5870880755576', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261101-1302069-1-1787504', '', '2026-11-24'),
+  ('prod-1795491019551-15-qi3', 'WHISPER ULTRA_15s_INDIA-(13368503)', 'WHISPER ULTRA_15s_INDIA-(13368503)', 'P&G_0943', '7024474756327', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261101-1302069-1-1787508', '', '2026-11-24'),
+  ('prod-1795491019551-17-v65', 'Gillette Classic Shave Foam 200ml_ORIGINAL-(58597086)', 'Gillette Classic Shave Foam 200ml_ORIGINAL-(58597086)', 'P&G_0904', '9033938209756', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-260927-1302069-3-1690175', '', '2026-11-24'),
+  ('prod-1795491019551-18-pmh', 'Gillette Classic Shave Foam 200ml_SENSITIVE SKIN-(58595209)', 'Gillette Classic Shave Foam 200ml_SENSITIVE SKIN-(58595209)', 'P&G_0903', '9695081512440', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-260924-1302069-2-1690174', '', '2026-11-24'),
+  ('prod-1795491019551-19-byh', 'Gillette Series Shave Gel 200ml_SENSITIVE SKIN-(58593401)', 'Gillette Series Shave Gel 200ml_SENSITIVE SKIN-(58593401)', 'P&G_0902', '9467211054458', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261118-1399954-1-1690173', '', '2026-11-24'),
+  ('prod-1795491019551-20-bre', 'Gillette Series Shave Gel 200ml_MOISTURISING�(58591518)', 'Gillette Series Shave Gel 200ml_MOISTURISING�(58591518)', 'P&G_0901', '6496503096667', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261118-1399954-1-1690172', '', '2026-11-24'),
+  ('prod-1795491019551-21-f49', 'Gillette FUSIONS RAZOR-(58611905)', 'Gillette FUSIONS RAZOR-(58611905)', 'P&G_0912', '3188022385972', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-261012-1302069-1-1690183', '', '2026-11-24'),
+  ('prod-1795491019551-22-3bi', 'Gillette Mach3 RAZOR-(58602742)', 'Gillette Mach3 RAZOR-(58602742)', 'P&G_0907', '4859906048865', '', '', '', '', '', 'General', 0, 0, 0, 'Pcs', '', 'PR-260922-1302069-2-1690178', '', '2026-11-24');
+
 -- Dumping data for table `disease_categories` (11 records)
 INSERT INTO `disease_categories` (`id`, `name`, `nameBn`, `isDefault`) VALUES
   ('ALL', 'সকল রোগ (All Diseases)', 'সকল রোগ', 1),
@@ -861,7 +938,7 @@ INSERT INTO `disease_master` (`id`, `diseaseName`, `diseaseNameBn`, `category`, 
   ('dis-11', 'Abdominal Cramps & Spasms', 'পেট কামড়ানো, মোচড় ও গ্যাস্ট্রিকের শূল ব্যথা', 'Gastrointestinal', 'পরিপাকতন্ত্র ও পেটের রোগ', '["পেটে মোচড় দিয়ে ব্যথা","তলপেটে টান লাগা","মাসিকের তীব্র পেটে ব্যথা (Dysmenorrhea)"]', 'অন্ত্রের মাংসপেশির খিঁচুনি বা স্পাজমের ব্যথা দূর করার অ্যান্টি-স্পাসমোডিক ঔষধ।', '[{"medicineName":"Alverin / Spasnil / Normanal","genericName":"Alverine Citrate","dosageForm":"Capsule","strength":"60mg","dosageSchedule":"১ + ১ + ১ (দিনে ৩ বার)","frequencyPerDay":3,"mealTiming":"খাওয়ার পর","duration":"২ - ৩ দিন","instructions":"আইবিএস (IBS) ও পেটের মোচড় ব্যথায় দ্রুত আরাম দেয়।","precautions":"অন্ত্রে ব্লকেজ বা বাধা থাকলে চিকিৎসকের পরামর্শ নিন।"},{"medicineName":"Tiemonium (Visceral / Timon / Anaflex)","genericName":"Tiemonium Methylsulphate","dosageForm":"Tablet","strength":"50mg","dosageSchedule":"১ + ১ + ১ (দিনে ৩ বার)","frequencyPerDay":3,"mealTiming":"খাওয়ার পর অথবা ব্যথার সময়","duration":"৩ দিন","instructions":"পেট মোচড়ানো, পিত্তথলির ব্যথা ও মেয়েদের পিরিয়ডের পেটে ব্যথায় সেব্য।","precautions":"গ্লুকোমা বা প্রস্টেট বৃদ্ধির রোগীদের ক্ষেত্রে সতর্কতা।"}]'),
   ('dis-12', 'Urinary Burning & UTI', 'প্রস্রাবে জ্বালাপোড়া ও মূত্রনালীর ইনফেকশন (UTI)', 'Urology', 'মূত্রনালী ও কিডনি', '["প্রস্রাবের সময় প্রচণ্ড জ্বালা","ঘন ঘন প্রস্রাবের বেগ কিন্তু অল্প হওয়া","প্রস্রাবের রং গাঢ় বা ঘোলা হওয়া"]', 'মূত্রনালীর প্রদাহ ও ক্ষারীয়করণ সংক্রান্ত নির্দেশিকা।', '[{"medicineName":"Urokit / Citrosol / Alkacitron","genericName":"Potassium Citrate + Citric Acid","dosageForm":"Syrup / Solution","strength":"200ml","dosageSchedule":"২-৩ চা চামচ ১ গ্লাস পানিতে মিশিয়ে (দিনে ৩ বার)","frequencyPerDay":3,"mealTiming":"খাওয়ার পর","duration":"৫ - ৭ দিন","instructions":"প্রস্রাবের এসিডিটি কমিয়ে জ্বালাপোড়া সাথে সাথে প্রশমিত করে। ১ গ্লাস পানিতে মিশিয়ে চুমুক দিয়ে পান করুন।","precautions":"প্রতিদিন প্রচুর পানি (৩-৪ লিটার) পান করতে হবে।"},{"medicineName":"Uromac 100 / Macmiror / Cef-3","genericName":"Nitrofurantoin / Cefixime","dosageForm":"Capsule / Tablet","strength":"100mg / 200mg","dosageSchedule":"১ + ০ + ১ (দিনে ২ বার)","frequencyPerDay":2,"mealTiming":"খাওয়ার পর (ভরা পেটে দুধ বা খাবারের সাথে)","duration":"৭ দিন","instructions":"ইউরিনারি ট্র্যাক্ট ইনফেকশনের (UTI) জন্য নির্দিষ্ট অ্যান্টিবায়োটিক। সম্পূর্ণ কোর্স শেষ করুন।","precautions":"প্রস্রাবের রং কিছুটা গাঢ় বা হলুদাভ হতে পারে যা সাধারণ পার্শ্বপ্রতিক্রিয়া।"}]'),
   ('dis-13', 'Constipation & Hard Stool', 'কোষ্ঠকাঠিন্য, মল শক্ত হওয়া ও পেট পরিষ্কার না হওয়া', 'Gastrointestinal', 'পরিপাকতন্ত্র ও পেটের রোগ', '["মলত্যাগে অতিরিক্ত কষ্ট","কয়েকদিন পায়খানা না হওয়া","পেট ফোলা ও অস্বস্তি","পাইলসের জ্বালা"]', 'কোষ্ঠকাঠিন্য দূর করে স্বাভাবিক মলত্যাগে সহায়তাকারী ঔষধ।', '[{"medicineName":"Avolac / Osmolax / Lactula","genericName":"Lactulose","dosageForm":"Syrup","strength":"100ml / 200ml","dosageSchedule":"৩ - ৪ চা চামচ (১৫-২০ মিলি) রাতে ঘুমানোর আগে","frequencyPerDay":1,"mealTiming":"রাতে ঘুমানোর পূর্বে ১ গ্লাস পানিসহ","duration":"৩ - ৫ দিন (প্রয়োজনে)","instructions":"প্রাকৃতিক নিয়মে মল নরম করে পেট পরিষ্কার করে। প্রচুর আঁশযুক্ত শাকসবজি ও পানি খান।","precautions":"অতিরিক্ত সেবনে পাতলা পায়খানা হতে পারে, সে ক্ষেত্রে ডোজ কমিয়ে দিন।"},{"medicineName":"Isabgol Husk (ইসবগুলের ভুষি)","genericName":"Psyllium Husk","dosageForm":"Powder","strength":"100g Pack","dosageSchedule":"১-২ চা চামচ ১ গ্লাস পানিতে গুলিয়ে সাথে সাথে পান","frequencyPerDay":1,"mealTiming":"রাতে খাওয়ার পর ঘুমানোর আগে","duration":"নিয়মিত সেবনযোগ্য","instructions":"পানিতে মিশিয়ে সাথে সাথে খেয়ে ফেলুন, ভিজিয়ে রেখে জেলি হতে দেবেন না।","precautions":"পর্যাপ্ত পানি পান না করলে উল্টো কোষ্ঠকাঠিন্য হতে পারে।"}]'),
-  ('dis-14', 'High Blood Pressure (Hypertension)', 'উচ্চ রক্তচাপ ও প্রেশার বৃদ্ধি', 'Cardiovascular', 'হৃদরোগ ও রক্ত সঞ্চালন', '["মাথার পেছনে বা ঘাড়ে তীব্র টান ও ব্যথা","মাথা ঘোরা ও অস্থিরতা","বুক ধড়ফড় করা","চোখে ঝাপসা দেখা"]', 'উচ্চ রক্তচাপ নিয়ন্ত্রণ ও হৃদযন্ত্র সুরক্ষার নিয়মিত ঔষধ।', '[{"medicineName":"Osartil 50 / Losan 50","genericName":"Losartan Potassium","dosageForm":"Tablet","strength":"50mg","dosageSchedule":"১ + ০ + ০ (প্রতিদিন সকালে ১ বার)","frequencyPerDay":1,"mealTiming":"সকালে খাবারের পর","duration":"নিয়মিত (চিকিৎসকের পরামর্শ ছাড়া বন্ধ নিষেধ)","instructions":"রক্তচাপ নিয়ন্ত্রণে রাখতে প্রতিদিন একই সময়ে ১টি করে ট্যাবলেট।","precautions":"কখনোই ডাক্তারের পরামর্শ ছাড়া হঠাৎ করে প্রেশারের ঔষধ খাওয়া বন্ধ করবেন না। খাবারে বাড়তি কাঁচা লবণ সম্পূর্ণ বর্জন করুন।"},{"medicineName":"Amdocal 5 / Camlosart","genericName":"Amlodipine Besylate","dosageForm":"Tablet","strength":"5mg","dosageSchedule":"১ + ০ + ০ (দিনে ১ বার)","frequencyPerDay":1,"mealTiming":"সকালে বা রাতে নির্দিষ্ট সময়ে","duration":"নিয়মিত চলবে","instructions":"ধমনী প্রসারিত করে স্বাভাবিক রক্তচাপ বজায় রাখতে সাহায্য করে।","precautions":"পা ফোলা বা মাথা ঘোরার সমস্যা হলে চিকিৎসককে জানান।"}]'),
+  ('dis-14', 'High Blood Pressure (Hypertension)', 'উচ্চ রক্তচাপ ও প্রেশার বৃদ্ধি', 'Cardiovascular', 'হৃদরোগ ও রক্ত সঞ্চালন', '["মাথার পেছনে বা ঘাড়ে তীব্র টান ও ব্যথা","মাথা ঘোরা ও অস্থিরতা","বুক ধড়ফড় ক��া","চোখে ঝাপসা দেখা"]', 'উচ্চ রক্তচাপ নিয়ন্ত্রণ ও হৃদযন্ত্র সুরক্ষার নিয়মিত ঔষধ।', '[{"medicineName":"Osartil 50 / Losan 50","genericName":"Losartan Potassium","dosageForm":"Tablet","strength":"50mg","dosageSchedule":"১ + ০ + ০ (প্রতিদিন সকালে ১ বার)","frequencyPerDay":1,"mealTiming":"সকালে খাবারের পর","duration":"নিয়মিত (চিকিৎসকের পরামর্শ ছাড়া বন্ধ নিষেধ)","instructions":"রক্তচাপ নিয়ন্ত্রণে রাখতে প্রতিদিন একই সময়ে ১টি করে ট্যাবলেট।","precautions":"কখনোই ডাক্তারের পরামর্শ ছাড়া হঠাৎ করে প্রেশারের ঔষধ খাওয়া বন্ধ করবেন না। খাবারে বাড়তি কাঁচা লবণ সম্পূর্ণ বর্জন করুন।"},{"medicineName":"Amdocal 5 / Camlosart","genericName":"Amlodipine Besylate","dosageForm":"Tablet","strength":"5mg","dosageSchedule":"১ + ০ + ০ (দিনে ১ বার)","frequencyPerDay":1,"mealTiming":"সকালে বা রাতে নির্দিষ্ট সময়ে","duration":"নিয়মিত চলবে","instructions":"ধমনী প্রসারিত করে স্বাভাবিক রক্তচাপ বজায় রাখতে সাহায্য করে।","precautions":"পা ফোলা বা মাথা ঘোরার সমস্যা হলে চিকিৎসককে জানান।"}]'),
   ('dis-15', 'Diabetes Mellitus (High Blood Sugar)', 'ডায়াবেটিস ও রক্তের শর্করা বৃদ্ধি', 'Endocrinology', 'হরমোন ও ডায়াবেটিস', '["ঘন ঘন প্রস্রাব হওয়া","অতিরিক্ত তৃষ্ণা ও ক্ষুধা","হঠাৎ ওজন কমে যাওয়া","হাত-পা ঝিঁঝিঁ করা","ক্ষত দেরিতে শুকানো"]', 'টাইপ-২ ডায়াবেটিসে রক্তে গ্লুকোজ নিয়ন্ত্রণের নির্দেশিকা।', '[{"medicineName":"Commet 500 / Informet 500","genericName":"Metformin Hydrochloride","dosageForm":"Tablet","strength":"500mg","dosageSchedule":"১ + ০ + ১ (সকালে ও রাতে)","frequencyPerDay":2,"mealTiming":"খাওয়ার ঠিক মাঝখানে অথবা খাবারের পরপরই","duration":"নিয়মিত চলবে","instructions":"খাবারের সাথে গ্রহণ করলে পেটে গ্যাস বা পেট ফাঁপার সম্ভাবনা থাকে না। সুগার নিয়মিত মাপুন।","precautions":"মিষ্টি, কোমল পানীয় ও প্রক্রিয়াজাত শর্করা জাতীয় খাবার এড়িয়ে চলুন।"},{"medicineName":"Secrin 1mg / 2mg (Glimepiride)","genericName":"Glimepiride","dosageForm":"Tablet","strength":"1mg / 2mg","dosageSchedule":"১ + ০ + ০ (সকালের নাস্তার ঠিক পূর্বে)","frequencyPerDay":1,"mealTiming":"সকালের প্রথম প্রধান খাবারের ঠিক পূর্বে","duration":"নিয়মিত চলবে","instructions":"প্যানক্রিয়াস থেকে ইনসুলিন নিঃসরণে সহায়তা করে।","precautions":"ঔষধ খাওয়ার পর না খেয়ে থাকা যাবে না, এতে হাইপোগ্লাইসেমিয়া (সুগার হঠাৎ কমে যাওয়া) হতে পারে। সাথে মিষ্টি কিছু রাখুন।"}]'),
   ('dis-16', 'General Weakness & Vitamin Deficiency', 'শারীরিক দুর্বলতা, ক্লান্তি ও ভিটামিনের ঘাটতি', 'Supplements & Nutrition', 'পুষ্টি ও ভিটামিন', '["সারাদিন শরীরে শক্তি না পাওয়া","হাত-পায়ে জ্বালাপোড়া ও অবশ ভাব","রক্তস্বল্পতা","হাড়ে ব্যথা"]', 'ভিটামিন বি কমপ্লেক্স, ক্যালসিয়াম ও মাল্টিভিটামিন সেবনবিধি।', '[{"medicineName":"Neuro-B / Aristovit-B / B-50 Forte","genericName":"Vitamin B1 + B6 + B12","dosageForm":"Tablet","strength":"Standard Forte","dosageSchedule":"১ + ০ + ১ (দিনে ২ বার)","frequencyPerDay":2,"mealTiming":"খাওয়ার পর (ভরা পেটে)","duration":"১ মাস","instructions":"হাত-পায়ে অবশ ভাব, স্নায়বিক দুর্বলতা ও পিঠের ব্যথায় সকাল-রাতে ১টি করে ট্যাবলেট।","precautions":"প্রস্রাবের রং হলুদ হতে পারে যা ভিটামিন বি২-এর স্বাভাবিক প্রতিক্রিয়া।"},{"medicineName":"Calbo-D / Ostocal-D","genericName":"Calcium Carbonate 500mg + Vitamin D3 200IU","dosageForm":"Tablet","strength":"500mg + 200IU","dosageSchedule":"০ + ০ + ১ (রাতে খাবারের পর ১টি)","frequencyPerDay":1,"mealTiming":"খাওয়ার পর (রাতে ১ গ্লাস পানিসহ)","duration":"১ - ৩ মাস","instructions":"হাড় মজবুত করতে এবং কোমরের ব্যথায় রাতে খাবারের পর ১টি করে।","precautions":"কিডনিতে পাথরের পূর্ব ইতিহাস থাকলে চিকিৎসকের পরামর্শ নিন।"}]'),
   ('dis-17', 'Skin Fungus, Ringworm & Itching', 'দাদ, ফাঙ্গাল ইনফেকশন ও চুলকানি', 'Dermatology & Allergy', 'ত্বক ও এলার্জি', '["ত্বকে গোল গোল লাল দাগ","তীব্র চুলকানি","ঘামাচি ও ফাঙ্গাস","পায়ে বা আঙ্গুলের ফাঁকে ঘা"]', 'দাদ, রিংওয়ার্ম ও ফাঙ্গাল সংক্রমণের জন্য ক্রিম ও অ্যান্টিফাঙ্গাল ঔষধ।', '[{"medicineName":"Ketoral Cream / Fungidal","genericName":"Ketoconazole","dosageForm":"Cream","strength":"2%","dosageSchedule":"দিনে ২ বার (সকালে ও রাতে)","frequencyPerDay":2,"mealTiming":"বাহ্যিক ব্যবহার","duration":"২ - ৩ সপ্তাহ","instructions":"সংক্রমিত স্থানে ভালো করে ধুয়ে পরিষ্কার করে পাতলা করে লাগান। লক্ষণ চলে যাওয়ার পরও ১ সপ্তাহ ব্যবহার করুন।","precautions":"চোখ বা মুখের ভেতরে লাগানো থেকে বিরত থাকুন।"},{"medicineName":"Fexo 180 / Telfast 180","genericName":"Fexofenadine Hydrochloride","dosageForm":"Tablet","strength":"180mg","dosageSchedule":"১ + ০ + ০ (দিনে ১ বার)","frequencyPerDay":1,"mealTiming":"খাওয়ার পর","duration":"৭ - ১০ দিন","instructions":"তীব্র চুলকানি ও অ্যালার্জি কমাতে দিনে ১টি ট্যাবলেট।","precautions":"খালি পেটে সেবন করবেন না।"}]'),
@@ -899,11 +976,24 @@ INSERT INTO `disease_master` (`id`, `diseaseName`, `diseaseNameBn`, `category`, 
   ('dis-49', 'Nail Fungus & Athlete’s Foot', 'নখের ফাঙ্গাস ও পায়ের ছত্রাক সংক্রমণ', 'Dermatology & Allergy', 'ত্বক ও ফাঙ্গাস', '["নখ হলুদ ও মোটা হয়ে যাওয়া","নখ ভেঙে যাওয়া","পায়ের আঙ্গুলের ফাঁকে চামড়া ওঠা ও চুলকানি"]', 'নখ ও পায়ের ফাঙ্গাসের চিকিৎসায় অ্যান্টিফাঙ্গাল ঔষধ।', '[{"medicineName":"Itra 100 / Itral","genericName":"Itraconazole","dosageForm":"Capsule","strength":"100mg","dosageSchedule":"১ + ০ + ১ (সকালে ও রাতে ভরা পেটে)","frequencyPerDay":2,"mealTiming":"খাওয়ার ঠিক মাঝখানে (চর্বিযুক্ত খাবারের সাথে)","duration":"১ - ২ সপ্তাহ (পাল্স থেরাপি)","instructions":"নখের ফাঙ্গাসে অত্যন্ত কার্যকর। ভরা পেটে সেবন করলে ভালো শোষিত হয়।","precautions":"লিভারের রোগ থাকলে চিকিৎসকের পরামর্শ নিন।"}]'),
   ('dis-50', 'General Fatigue & Post-Viral Exhaustion', 'ভাইরাল পরবর্তী ক্লান্তি ও শারীরিক শক্তিহীনতা', 'Supplements & Nutrition', 'পুষ্টি ও শক্তি', '["কোনো কাজেই শক্তি না পাওয়া","সারাদিন শুয়ে থাকতে ইচ্ছে করা","মনোযোগের অভাব ও অবসাদ"]', 'শারীরিক এনার্জি ও রোগ প্রতিরোধ ক্ষমতা বাড়াতে জিনসিয়া ও মাল্টিভিটামিন।', '[{"medicineName":"Ginsomin / G-100 / Ginseng","genericName":"Standardized Ginseng Extract + Multivitamins + Minerals","dosageForm":"Capsule","strength":"Standard","dosageSchedule":"১ + ০ + ০ (সকালের নাস্তার পর ১টি)","frequencyPerDay":1,"mealTiming":"খাওয়ার পর (সকালে)","duration":"৩০ দিন","instructions":"শারীরিক দুর্বলতা দূর করে প্রাণশক্তি ফিরিয়ে আনতে প্রতিদিন সকালে ১টি ক্যাপসুল।","precautions":"উচ্চ রক্তচাপ থাকলে চিকিৎসকের পরামর্শ নিয়ে সেবন করুন।"}]');
 
+-- Dumping data for table `parties` (2 records)
+INSERT INTO `parties` (`id`, `serialNumber`, `type`, `name`, `nameBn`, `phone`, `email`, `companyName`, `address`, `openingBalance`, `currentBalance`, `creditLimit`, `status`, `taxNumber`, `bankDetails`, `createdBy`, `created_at`) VALUES
+  ('supplier-1795491150813', 'SUPP-0001', 'SUPPLIER', 'মোঃ বোরহান উদ্দিন', '', '01312305225', 'techbdhost@gmail.com', 'Md Tarikul', 'Modhya Boyra', 0, 250, 50000, 'ACTIVE', '', '', 'usr-1', '2026-11-24'),
+  ('customer-1795491157715', 'CUST-0001', 'CUSTOMER', 'MDTARIKULISLAM', '', '01615708024', '778899tarikulislam@gmail.com', 'OSMAN ALI', 'Modhya Boyra', 0, 0, 50000, 'ACTIVE', '', '', 'usr-1', '2026-11-24');
+
 -- Dumping data for table `wallets` (3 records)
 INSERT INTO `wallets` (`id`, `name`, `nameBn`, `type`, `accountNumber`, `bankName`, `branch`, `balance`, `isActive`, `colorCode`, `createdBy`) VALUES
   ('w-cash', 'Main Cash Drawer', 'মূল ক্যাশ ড্রয়ার (নগদ)', 'CASH', '', '', '', 0, 1, '#10B981', 'Admin'),
   ('w-bank', 'Bank Account', 'ব্যাংক হিসাব', 'BANK', '', 'Islami Bank / Dutch-Bangla Bank', 'Main Branch', 0, 1, '#0284C7', 'Admin'),
   ('w-mfs', 'bKash / Nagad Wallet', 'বিকাশ / নগদ ওয়ালেট', 'MFS', '', '', '', 0, 1, '#E11D48', 'Admin');
+
+-- Dumping data for table `purchase_invoices` (1 records)
+INSERT INTO `purchase_invoices` (`id`, `billNumber`, `supplierInvoiceNo`, `date`, `supplierId`, `supplierName`, `supplierPhone`, `subtotal`, `discount`, `taxAmount`, `grandTotal`, `paidAmount`, `dueAmount`, `paymentMethod`, `walletId`, `walletName`, `status`, `notes`, `items_json`, `createdBy`, `created_at`) VALUES
+  ('pur-1795491289970', 'PUR-2026-0001', 'PUR-2026-0001', '2026-11-24', 'supplier-1795491150813', 'মোঃ বোরহান উদ্দিন', '01312305225', 250, 0, 0, 250, 0, 250, 'DUE', 'credit', 'Credit / বাকি', 'DUE', '', '[{"productId":"prod-1795491019551-0-mw8","productName":"Gillette WILKINSON DE 5s Blade-(22224495)","unit":"Pcs","conversionFactor":1,"baseQuantity":100,"quantity":100,"purchasePrice":5,"total":500,"batchNumber":"PR-261026-1302069-1-1744024","expDate":""}]', 'System Administrator (অ্যাডমিন)', '2026-11-24 09:34:49');
+
+-- Dumping data for table `purchase_returns` (1 records)
+INSERT INTO `purchase_returns` (`id`, `returnNumber`, `originalBillNumber`, `purchaseId`, `date`, `supplierId`, `supplierName`, `totalAmount`, `refundWalletId`, `refundWalletName`, `reason`, `items_json`, `createdBy`, `created_at`) VALUES
+  ('pret-1795491313045', 'PRET-2026-51', 'PUR-2026-0001', 'pur-1795491289970', '2026-11-24', 'supplier-1795491150813', 'মোঃ বোরহান উদ্দিন', 250, 'credit', 'Payable Adjusted', 'Defective goods or supplier return', '[{"productId":"prod-1795491019551-0-mw8","productName":"Gillette WILKINSON DE 5s Blade-(22224495)","unit":"Pcs","conversionFactor":1,"baseQuantity":50,"purchasePrice":5,"returnQuantity":50,"totalAmount":250,"batchNumber":"PR-261026-1302069-1-1744024","expDate":""}]', 'usr-1', '24 Nov 2026, 09:35:13 AM');
 
 -- Dumping data for table `expense_categories` (4 records)
 INSERT INTO `expense_categories` (`id`, `name`, `nameBn`, `code`, `description`, `budgetMonthly`, `createdBy`) VALUES
@@ -912,10 +1002,18 @@ INSERT INTO `expense_categories` (`id`, `name`, `nameBn`, `code`, `description`,
   ('exp-cat-3', 'Entertainment & Tea', 'আপ্যায়ন ও চা-নাস্তা', 'ENTR', '', 0, 'Admin'),
   ('exp-cat-4', 'Packaging & Bags', 'প্যাকেজিং ও ব্যাগ খরচ', 'PACK', '', 0, 'Admin');
 
--- Dumping data for table `activity_logs` (2 records)
+-- Dumping data for table `daybook_entries` (2 records)
+INSERT INTO `daybook_entries` (`id`, `voucherNo`, `date`, `type`, `flow`, `partyId`, `partyName`, `partyType`, `amount`, `walletId`, `walletName`, `referenceId`, `referenceNo`, `remarks`, `createdBy`, `created_at`) VALUES
+  ('db-1795491313045', 'PRET-2026-51', '2026-11-24', 'PURCHASE_RETURN', 'IN', 'supplier-1795491150813', 'মোঃ বোরহান উদ্দিন', 'SUPPLIER', 0, 'credit', 'Payable Adjusted / দেনা সমন্বয়', '', 'PUR-2026-0001', 'Purchase return to মোঃ বোরহান উদ্দিন for #PUR-2026-0001 (Total: ৳250, Payable Reduced: ৳250) - Defective goods or supplier return', 'usr-1', '24 Nov 2026, 09:35:13 AM'),
+  ('db-1795491289970', 'PUR-2026-0001', '2026-11-24', 'PURCHASE', 'OUT', 'supplier-1795491150813', 'মোঃ বোরহান উদ্দিন', 'SUPPLIER', 0, 'credit', 'Credit / বাকি', 'pur-1795491289970', 'PUR-2026-0001', 'Credit Purchase / বাকি ক্রয় from মোঃ বোরহান উদ্দিন (Total: ৳500, Due: ৳500)', 'usr-1', '2026-11-24 09:34:49');
+
+-- Dumping data for table `activity_logs` (5 records)
 INSERT INTO `activity_logs` (`id`, `timestamp`, `userId`, `userName`, `role`, `action`, `module`, `details`, `ipAddress`, `metadata_json`) VALUES
   ('act-login-1795317954517-8hqw', '22 Nov 2026, 09:25:54 AM', 'usr-1', 'System Administrator (অ্যাডমিন)', 'ADMIN', 'LOGIN', 'User Login Successful', 'User \'System Administrator (অ্যাডমিন)\' (admin) successfully logged in. IP: 114.130.157.245, Location: Dhaka, Bangladesh, Device: Desktop PC (Windows 10/11 · Google Chrome)', '114.130.157.245', '{"targetId":"usr-1","targetName":"System Administrator (অ্যাডমিন)","severity":"info","location":"Dhaka, Bangladesh","device":"Desktop PC (Windows 10/11 · Google Chrome)"}'),
-  ('act-login-1795257077603-f9tx', '21 Nov 2026, 04:31:17 PM', 'usr-1', 'System Administrator (অ্যাডমিন)', 'ADMIN', 'LOGIN', 'User Login Successful', 'User \'System Administrator (অ্যাডমিন)\' (admin) successfully logged in. IP: 114.130.157.245, Location: Dhaka, Bangladesh, Device: Desktop PC (Windows 10/11 · Google Chrome)', '114.130.157.245', '{"targetId":"usr-1","targetName":"System Administrator (অ্যাডমিন)","severity":"info","location":"Dhaka, Bangladesh","device":"Desktop PC (Windows 10/11 · Google Chrome)"}');
+  ('act-login-1795257077603-f9tx', '21 Nov 2026, 04:31:17 PM', 'usr-1', 'System Administrator (অ্যাডমিন)', 'ADMIN', 'LOGIN', 'User Login Successful', 'User \'System Administrator (অ্যাডমিন)\' (admin) successfully logged in. IP: 114.130.157.245, Location: Dhaka, Bangladesh, Device: Desktop PC (Windows 10/11 · Google Chrome)', '114.130.157.245', '{"targetId":"usr-1","targetName":"System Administrator (অ্যাডমিন)","severity":"info","location":"Dhaka, Bangladesh","device":"Desktop PC (Windows 10/11 · Google Chrome)"}'),
+  ('act-1795491370188-nvis', '24 Nov 2026, 09:36:10 AM', 'usr-1', 'System Administrator (অ্যাডমিন)', 'ADMIN', 'USER_ACTION', 'Created Sale Return #RET-2026-101', 'User \'System Administrator (অ্যাডমিন)\' (ADMIN) created sale return #RET-2026-101 for Invoice #INV-2026-0001 (Customer: MDTARIKULISLAM, Return: ৳60, Receivable Adjusted: ৳0, Cash Refund: ৳60) on 24 Nov 2026, 09:36:10 AM.', '114.130.157.245', '{"targetId":"sret-1795491370188","targetName":"Sale Return #RET-2026-101","severity":"info","location":"Dhaka, Bangladesh","device":"Desktop PC (Windows 10/11 · Google Chrome)"}'),
+  ('act-1795491313046-obhu', '24 Nov 2026, 09:35:13 AM', 'usr-1', 'System Administrator (অ্যাডমিন)', 'ADMIN', 'USER_ACTION', 'Created Purchase Return #PRET-2026-51', 'User \'System Administrator (অ্যাডমিন)\' (ADMIN) created purchase return #PRET-2026-51 for Bill #PUR-2026-0001 (Supplier: মোঃ বোরহান উদ্দিন, Return: ৳250, Payable Adjusted: ৳250, Cash Refund: ৳0) on 24 Nov 2026, 09:35:13 AM.', '114.130.157.245', '{"targetId":"pret-1795491313045","targetName":"Purchase Return #PRET-2026-51","severity":"info","location":"Dhaka, Bangladesh","device":"Desktop PC (Windows 10/11 · Google Chrome)"}'),
+  ('act-login-1795490534091-hn7g', '24 Nov 2026, 09:22:14 AM', 'usr-1', 'System Administrator (অ্যাডমিন)', 'ADMIN', 'LOGIN', 'User Login Successful', 'User \'System Administrator (অ্যাডমিন)\' (admin) successfully logged in. IP: 114.130.157.245, Location: Dhaka, Bangladesh, Device: Desktop PC (Windows 10/11 · Google Chrome)', '114.130.157.245', '{"targetId":"usr-1","targetName":"System Administrator (অ্যাডমিন)","severity":"info","location":"Dhaka, Bangladesh","device":"Desktop PC (Windows 10/11 · Google Chrome)"}');
 
 -- Dumping data for table `sms_config`
 INSERT INTO `sms_config` (`id`, `enabled`, `provider`, `apiUrl`, `apiKey`, `senderId`, `username`, `password`, `clientId`, `httpMethod`, `requestFormat`, `customProviders_json`, `customToParam`, `customMsgParam`, `customKeyParam`, `customSenderParam`, `customUserParam`, `customPassParam`, `customHeaders`, `autoSendOnSale`, `autoSendOnPaymentIn`, `autoSendOnInstallmentReminder`, `autoSendOnWarrantyResolved`, `saleTemplate`, `paymentInTemplate`, `dueReminderTemplate`, `warrantyResolvedTemplate`) VALUES (
@@ -947,6 +1045,10 @@ INSERT INTO `sms_config` (`id`, `enabled`, `provider`, `apiUrl`, `apiKey`, `send
   'সম্মানিত {customer_name}, {store_name}-এ আপনার বর্তমান বকেয়া ৳{current_due} টাকা। অনুগ্রহ করে বকেয়া পরিশোধ করার জন্য বিনীত অনুরোধ করা হচ্ছে। যোগাযোগ: {store_phone}',
   'সম্মানিত {customer_name}, আপনার ওয়ারেন্টি ক্লেইম (টিকিট #{ticket_no}, {product_name}) সমাধান ({status}) হয়েছে। নোট: {note}। অনুগ্রহ করে দোকান থেকে পণ্যটি সংগ্রহ করার অনুরোধ করা হলো। ধন্যবাদ, {store_name}'
 );
+
+-- Dumping data for table `sms_logs` (1 records)
+INSERT INTO `sms_logs` (`id`, `recipientPhone`, `recipientName`, `message`, `type`, `status`, `responseDetails`, `date`, `time`) VALUES
+  ('sms-1795491336421-zjrj', '01615708024', 'MDTARIKULISLAM', 'প্রিয় MDTARIKULISLAM, Silva Electronics & IT-এ কেনাকাটার জন্য ধন্যবাদ! চালান #INV-2026-0001, মোট: ৳150, জমা: ৳150, বর্তমান বকেয়া: ৳0। হেল্পলাইন: +880 1711-234567 / +880 1812-987654', 'SALE', 'SENT', 'সিমুলেশন মোড: SMS গেটওয়েতে সরাসরি পাঠানোর জন্য Settings > SMS Gateway API-তে আসল API Key ও Sender ID দিন।', '2026-11-24', '9:35 AM');
 
 -- Dumping data for table `warranty_policies` (4 records)
 INSERT INTO `warranty_policies` (`id`, `name`, `nameBn`, `duration`, `durationUnit`, `terms`, `type`, `isDefault`) VALUES

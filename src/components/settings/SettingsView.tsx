@@ -197,11 +197,14 @@ export const SettingsView: React.FC = () => {
     purchaseOrders,
     salesOrders,
     deletedSaleInvoices,
+    deletedPurchaseInvoices,
     activityLogs,
     expiredReturnLogs,
     warrantyPolicies,
     warrantyRecords,
     warrantyClaims,
+    diseaseMaster,
+    diseaseCategories,
     isSyncingWithServer,
     lastServerSyncTime,
     serverSyncStatus,
@@ -232,6 +235,7 @@ export const SettingsView: React.FC = () => {
       setEditableShortcuts(companySettings.keyboardShortcuts);
     }
   }, [companySettings.keyboardShortcuts]);
+  const hasEditedApiUrlRef = React.useRef(false);
   const [apiEndpointUrl, setApiEndpointUrl] = useState(() => {
     if (companySettings.apiEndpoint && companySettings.apiEndpoint.trim()) {
       return companySettings.apiEndpoint.trim();
@@ -249,6 +253,12 @@ export const SettingsView: React.FC = () => {
     return 'http://localhost/api.php';
   });
   const [autoSyncToggle, setAutoSyncToggle] = useState<boolean>(companySettings.autoSyncEnabled !== false);
+  React.useEffect(() => {
+    if (!hasEditedApiUrlRef.current && companySettings.apiEndpoint && companySettings.apiEndpoint.trim()) {
+      setApiEndpointUrl(companySettings.apiEndpoint.trim());
+    }
+    setAutoSyncToggle(companySettings.autoSyncEnabled !== false);
+  }, [companySettings.apiEndpoint, companySettings.autoSyncEnabled]);
   const [isTestingApi, setIsTestingApi] = useState(false);
   const [apiTestStatus, setApiTestStatus] = useState<{ success: boolean; message: string; details?: any } | null>(null);
   const [copiedPhp, setCopiedPhp] = useState(false);
@@ -461,6 +471,7 @@ export const SettingsView: React.FC = () => {
         saleReturns,
         quotations,
         purchaseInvoices,
+        deletedPurchaseInvoices,
         purchaseReturns,
         purchaseOrders,
         installmentSchemes,
@@ -481,8 +492,8 @@ export const SettingsView: React.FC = () => {
         warrantyRecords,
         warrantyClaims,
         salesOrders,
-        diseaseMaster: [],
-        diseaseCategories: [],
+        diseaseMaster,
+        diseaseCategories,
       };
       const sqlDump = generateFullSqlDump(fullState);
       downloadSqlFile(sqlDump, `dokanpro_erp_database_${new Date().toISOString().split('T')[0]}.sql`);
@@ -555,16 +566,32 @@ export const SettingsView: React.FC = () => {
     setIsTestingApi(true);
     setApiTestStatus(null);
     try {
-      const endpoint = apiEndpointUrl.includes('?') ? `${apiEndpointUrl}&action=health` : `${apiEndpointUrl}?action=health`;
-      const res = await fetch(endpoint, { method: 'GET' });
+      const sep = apiEndpointUrl.includes('?') ? '&' : '?';
+      const endpoint = `${apiEndpointUrl}${sep}action=health&_t=${Date.now()}`;
+      const res = await fetch(endpoint, { method: 'GET', cache: 'no-store' });
       const json = await res.json();
       if (json.status === 'online') {
+        const dbOk = json.db_connected !== false;
+        const sqlOk = json.sql_file_connected !== false && (json.sql_file_exists !== false);
         setApiTestStatus({
-          success: true,
-          message: language === 'bn' ? 'সার্ভার ও এপিআই সফলভাবে অনলাইন এবং সক্রিয় আছে!' : 'API server connection is active and online!',
+          success: dbOk,
+          message: dbOk && sqlOk
+            ? (language === 'bn'
+                ? 'সার্ভার, ডাটাবেস ও SQL ফাইল সফলভাবে কানেক্টেড এবং সক্রিয় আছে!'
+                : 'API server, Database & SQL file are connected and active!')
+            : dbOk
+            ? (language === 'bn'
+                ? 'সার্ভার ও ডাটাবেস অনলাইন আছে, তবে SQL ফাইল এখনো সিঙ্ক হয়নি — নিচে Push বাটনে ক্লিক করুন।'
+                : 'Server & DB online, SQL file not generated yet — click Push to generate.')
+            : (language === 'bn'
+                ? `সার্ভার অনলাইন আছে, তবে MySQL ডাটাবেস কানেক্টেড নয়${json.db_error ? `: ${json.db_error}` : ''}`
+                : `Server online, but MySQL DB is not connected${json.db_error ? `: ${json.db_error}` : ''}`),
           details: json,
         });
-        showToast(language === 'bn' ? 'সার্ভার সংযোগ সফল!' : 'Server Connection Successful!', 'success');
+        showToast(
+          dbOk ? (language === 'bn' ? 'সার্ভার ও SQL সংযোগ সফল!' : 'Server & SQL Connection Successful!') : (language === 'bn' ? 'সার্ভার অনলাইন, DB সংযোগ চেক করুন' : 'Server online, check DB connection'),
+          dbOk ? 'success' : 'warning'
+        );
       } else {
         setApiTestStatus({
           success: false,
@@ -589,6 +616,7 @@ export const SettingsView: React.FC = () => {
       return;
     }
     setIsTestingApi(true);
+    hasEditedApiUrlRef.current = false;
     const ok = await saveApiEndpoint(apiEndpointUrl.trim(), autoSyncToggle);
     if (ok) {
       setApiTestStatus({
@@ -622,6 +650,7 @@ export const SettingsView: React.FC = () => {
   const handleAutoDetectEndpoint = () => {
     if (typeof window !== 'undefined' && window.location && window.location.origin) {
       const detected = `${window.location.origin}/api.php`;
+      hasEditedApiUrlRef.current = true;
       setApiEndpointUrl(detected);
       showToast(
         language === 'bn' ? `বর্তমান ডোমেইন ডিটেক্ট করা হয়েছে: ${detected}` : `Detected current host URL: ${detected}`,
@@ -3696,14 +3725,24 @@ export const SettingsView: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                    companySettings.apiEndpoint
-                      ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                      : 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                  }`}>
-                    <span className={`w-2 h-2 rounded-full ${companySettings.apiEndpoint ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                    {companySettings.apiEndpoint ? 'স্থায়ীভাবে কানেক্টেড' : 'সেটআপ প্রয়োজন'}
-                  </span>
+                  {(() => {
+                    const hasSavedEndpoint = Boolean(companySettings.apiEndpoint && companySettings.apiEndpoint.trim());
+                    const isLiveConnected = hasSavedEndpoint || Boolean(serverSyncStatus?.success) || Boolean(lastServerSyncTime);
+                    return (
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                        isLiveConnected
+                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                          : 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                      }`}>
+                        <span className={`w-2 h-2 rounded-full ${isLiveConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                        {hasSavedEndpoint
+                          ? 'স্থায়ীভাবে কানেক্টেড'
+                          : isLiveConnected
+                          ? 'অটো-কানেক্টেড (সেম-সার্ভার)'
+                          : 'সেটআপ প্রয়োজন'}
+                      </span>
+                    );
+                  })()}
                   {lastServerSyncTime && (
                     <span className="text-[10px] text-slate-500 font-mono bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700">
                       লাস্ট সিঙ্ক: {lastServerSyncTime}
@@ -3719,7 +3758,10 @@ export const SettingsView: React.FC = () => {
                     <input
                       type="url"
                       value={apiEndpointUrl}
-                      onChange={e => setApiEndpointUrl(e.target.value)}
+                      onChange={e => {
+                        hasEditedApiUrlRef.current = true;
+                        setApiEndpointUrl(e.target.value);
+                      }}
                       placeholder="https://yourdomain.com/api.php অথবা http://localhost/api.php"
                       className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:border-emerald-500 text-slate-900 dark:text-white shadow-inner"
                     />
@@ -3878,6 +3920,26 @@ export const SettingsView: React.FC = () => {
                     {apiTestStatus.details && (
                       <div className="mt-1.5 p-2 rounded bg-white/80 dark:bg-slate-900/80 border border-emerald-200/50 dark:border-emerald-800/50 text-[11px] font-mono space-y-0.5">
                         <div><strong>সার্ভার স্ট্যাটাস:</strong> {apiTestStatus.details.status} (DB Connected: {apiTestStatus.details.db_connected ? '✅ হ্যাঁ' : '❌ না'})</div>
+                        <div>
+                          <strong>SQL ফাইল (database.sql):</strong>{' '}
+                          {apiTestStatus.details.sql_file_connected
+                            ? '✅ কানেক্টেড ও সিঙ্কড'
+                            : apiTestStatus.details.sql_file_exists
+                            ? '⚠️ ফাইল পাওয়া গেছে (Push দিয়ে সিঙ্ক করুন)'
+                            : '❌ পাওয়া যায়নি'}
+                          {typeof apiTestStatus.details.sql_file_size === 'number' && apiTestStatus.details.sql_file_size > 0
+                            ? ` (${(apiTestStatus.details.sql_file_size / 1024).toFixed(1)} KB)`
+                            : ''}
+                        </div>
+                        {apiTestStatus.details.sql_file_updated_at && (
+                          <div><strong>SQL আপডেট সময়:</strong> {apiTestStatus.details.sql_file_updated_at}</div>
+                        )}
+                        {typeof apiTestStatus.details.record_count === 'number' && (
+                          <div><strong>সার্ভারে মোট রেকর্ড:</strong> {apiTestStatus.details.record_count} টি</div>
+                        )}
+                        {apiTestStatus.details.db_error && (
+                          <div className="text-rose-600 dark:text-rose-400"><strong>DB Error:</strong> {apiTestStatus.details.db_error}</div>
+                        )}
                         {apiTestStatus.details.developer && <div><strong>Developer:</strong> {apiTestStatus.details.developer}</div>}
                         {apiTestStatus.details.server_time && <div><strong>সার্ভার সময়:</strong> {apiTestStatus.details.server_time}</div>}
                       </div>

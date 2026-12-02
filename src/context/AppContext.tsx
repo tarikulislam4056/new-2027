@@ -3267,22 +3267,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'api.php';
   };
 
-  // Helper to determine active endpoint (guards against stale localhost endpoint cached in cPanel browsers)
+  // Helper to determine active endpoint (guards against stale localhost/preview endpoint cached in browsers)
   const getActiveApiEndpoint = (overrideUrl?: string): string => {
-    const isBrowserLocal =
-      typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isBrowserLocal = host === 'localhost' || host === '127.0.0.1';
+    const isBrowserPreview = /\.run\.app$/i.test(host) || /\.web\.app$/i.test(host);
     const isLocalhostUrl = (u: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(u);
+    const isStalePreviewUrl = (u: string) => {
+      try {
+        const parsed = new URL(u);
+        return /\.run\.app$/i.test(parsed.hostname) && parsed.hostname !== host;
+      } catch {
+        return false;
+      }
+    };
+    const isUsableUrl = (u: string) => {
+      if (!u) return false;
+      if (!isBrowserLocal && isLocalhostUrl(u)) return false;
+      if (!isBrowserPreview && isStalePreviewUrl(u)) return false;
+      if (isBrowserPreview && isStalePreviewUrl(u)) return false;
+      return true;
+    };
 
     if (overrideUrl && overrideUrl.trim()) {
       const cleanOverride = overrideUrl.trim();
-      if (isBrowserLocal || !isLocalhostUrl(cleanOverride)) {
+      if (isUsableUrl(cleanOverride)) {
         return cleanOverride;
       }
     }
-    if (companySettings.apiEndpoint && companySettings.apiEndpoint.trim()) {
-      const cleanSettingsEp = companySettings.apiEndpoint.trim();
-      if (isBrowserLocal || !isLocalhostUrl(cleanSettingsEp)) {
+    const refEp = companySettingsRef.current?.apiEndpoint;
+    if (refEp && refEp.trim()) {
+      const cleanSettingsEp = refEp.trim();
+      if (isUsableUrl(cleanSettingsEp)) {
         return cleanSettingsEp;
       }
     }
@@ -3290,7 +3306,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const saved = localStorage.getItem('DOKANPRO_ERP_API_ENDPOINT');
       if (saved && saved.trim()) {
         const cleanSaved = saved.trim();
-        if (isBrowserLocal || !isLocalhostUrl(cleanSaved)) {
+        if (isUsableUrl(cleanSaved)) {
           return cleanSaved;
         }
       }
@@ -3774,29 +3790,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastUpdatedEpoch: pushTimestamp,
       };
 
-      const endpoint = targetUrl.includes('?') ? `${targetUrl}&action=sync_all` : `${targetUrl}?action=sync_all`;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      const payloadBodyStr = JSON.stringify(payloadToSend);
+      const fallbackUrl = getSameOriginFallbackEndpoint();
+      const pushCandidates =
+        targetUrl && fallbackUrl && targetUrl !== fallbackUrl ? [targetUrl, fallbackUrl] : [targetUrl];
 
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: buildSyncHeaders(endpoint, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payloadToSend),
-        signal: controller.signal,
-        keepalive: true,
-      });
-      clearTimeout(timeoutId);
-
-      if (!res.ok) {
-        let errText = `Server returned HTTP ${res.status}`;
+      let res: Response | null = null;
+      let lastErrorText = '';
+      for (const baseCandidate of pushCandidates) {
+        if (!baseCandidate) continue;
+        const endpoint = baseCandidate.includes('?')
+          ? `${baseCandidate}&action=sync_all`
+          : `${baseCandidate}?action=sync_all`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
         try {
-          const errJson = await res.json();
-          if (errJson?.message) errText = errJson.message;
-        } catch {}
+          const attemptRes = await fetch(endpoint, {
+            method: 'POST',
+            headers: buildSyncHeaders(endpoint, { 'Content-Type': 'application/json' }),
+            body: payloadBodyStr,
+            signal: controller.signal,
+            keepalive: true,
+          });
+          clearTimeout(timeoutId);
+          if (attemptRes.ok) {
+            res = attemptRes;
+            break;
+          }
+          lastErrorText = `Server returned HTTP ${attemptRes.status}`;
+          try {
+            const errJson = await attemptRes.json();
+            if (errJson?.message) lastErrorText = errJson.message;
+          } catch {}
+        } catch (attemptErr: any) {
+          clearTimeout(timeoutId);
+          lastErrorText = attemptErr?.message || 'Network error during sync';
+        }
+      }
+
+      if (!res) {
+        const errText = lastErrorText || 'Server connection error during sync';
         if (!silent) {
           setServerSyncStatus({ success: false, message: errText });
         } else {
-          console.warn('Background server push HTTP error:', errText);
+          console.warn('Background server push error:', errText);
         }
         return false;
       }
@@ -3826,7 +3863,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           localStorage.setItem('DOKANPRO_LAST_SYNC_TIME', now);
         } catch {}
-        if (!silent) {
+        if (!silent || json.db_synced === false) {
           if (json.db_synced === false) {
             setServerSyncStatus({
               success: false,
@@ -3877,6 +3914,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
   };
+  triggerServerPushRef.current = triggerServerPush;
 
   // Apply authoritative server snapshot cleanly to local React state without echo loops
   const applyServerSnapshot = (

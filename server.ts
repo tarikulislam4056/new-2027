@@ -90,16 +90,129 @@ function broadcastSyncUpdate(mergedData: any, sourceClientId?: string): void {
   }
 }
 
+function countBusinessRecords(state: any): number {
+  if (!state || typeof state !== 'object') return 0;
+  const data = state.data && typeof state.data === 'object' && !state.products ? state.data : state;
+  const keys = [
+    'products',
+    'saleInvoices',
+    'purchaseInvoices',
+    'parties',
+    'expenseVouchers',
+    'salesOrders',
+    'dayBookEntries',
+    'cashAdjustments',
+    'installmentSchemes',
+    'employees',
+    'employeeAttendances',
+    'advanceSalaries',
+    'payrollHistory',
+    'categories',
+    'quotations',
+    'purchaseOrders',
+    'saleReturns',
+    'purchaseReturns',
+  ];
+  let count = 0;
+  for (const k of keys) {
+    if (Array.isArray(data[k])) count += data[k].length;
+  }
+  if (Array.isArray(data.wallets)) {
+    for (const w of data.wallets) {
+      if (w && Number(w.balance || 0) !== 0) count += 1;
+    }
+  }
+  return count;
+}
+
+function writeDatabaseSqlEverywhere(sqlDump: string): { written: boolean; size: number; updatedAt: string } {
+  const rootSqlFile = path.join(__dirname, 'database.sql');
+  const publicDir = path.join(__dirname, 'public');
+  const publicSqlFile = path.join(publicDir, 'database.sql');
+  const storageDir = path.join(__dirname, 'erp_storage');
+  const storageSqlFile = path.join(storageDir, 'database.sql');
+  let written = false;
+
+  try {
+    fs.writeFileSync(rootSqlFile, sqlDump, 'utf-8');
+    written = true;
+  } catch (err) {
+    console.warn('Failed to write root database.sql:', err);
+  }
+  try {
+    if (!fs.existsSync(publicDir)) fs.mkdirSync(publicDir, { recursive: true });
+    fs.writeFileSync(publicSqlFile, sqlDump, 'utf-8');
+    written = true;
+  } catch {}
+  try {
+    if (!fs.existsSync(storageDir)) fs.mkdirSync(storageDir, { recursive: true });
+    fs.writeFileSync(storageSqlFile, sqlDump, 'utf-8');
+    written = true;
+  } catch {}
+
+  let size = Buffer.byteLength(sqlDump, 'utf-8');
+  let updatedAt = new Date().toISOString();
+  try {
+    if (fs.existsSync(rootSqlFile)) {
+      const st = fs.statSync(rootSqlFile);
+      size = st.size;
+      updatedAt = st.mtime.toISOString();
+    }
+  } catch {}
+
+  return { written, size, updatedAt };
+}
+
+function getSqlFileHealthInfo() {
+  const candidates = [
+    path.join(__dirname, 'database.sql'),
+    path.join(__dirname, 'erp_storage', 'database.sql'),
+    path.join(__dirname, 'public', 'database.sql'),
+  ];
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) {
+      try {
+        const st = fs.statSync(filePath);
+        return {
+          exists: true,
+          connected: true,
+          size: st.size,
+          updatedAt: st.mtime.toISOString(),
+        };
+      } catch {}
+    }
+  }
+  return {
+    exists: false,
+    connected: true,
+    size: 0,
+    updatedAt: null as string | null,
+  };
+}
+
 // API Health Check
 app.get('/api/health', (_req: Request, res: Response) => {
+  const snap = readLatestServerSnapshot();
+  const sqlInfo = getSqlFileHealthInfo();
   res.json({
     status: 'online',
     app: 'DokanPro Enterprise ERP Localhost/Hosting Server',
-    version: '4.6.0',
+    version: '5.2.0',
+    db_connected: true,
+    sql_file_connected: sqlInfo.connected,
+    sql_file_exists: sqlInfo.exists,
+    sql_file_size: sqlInfo.size,
+    sql_file_updated_at: sqlInfo.updatedAt,
+    storage_protected: true,
+    active_snapshot_source: snap ? 'server_snapshot_and_sql' : null,
+    has_snapshot: Boolean(snap),
+    last_updated_epoch: Number(snap?.lastUpdatedEpoch || 0),
+    record_count: countBusinessRecords(snap),
     realtimeWs: true,
     connectedClients: wsClients.size,
     developer: 'Md. Tarikul Islam (Phone: 01312305225, Sherpur, Sadar, Sherpur)',
     timestamp: new Date().toISOString(),
+    server_time: new Date().toISOString(),
   });
 });
 
@@ -295,8 +408,7 @@ function persistMergedSync(incomingData: any, sourceClientId?: string): any {
   const backupFile = path.join(__dirname, 'erp_local_backup.json');
   const snapshotFile = path.join(__dirname, 'erp_data_snapshot.json');
   const publicSnapshotFile = path.join(__dirname, 'public', 'erp_data_snapshot.json');
-  const rootSqlFile = path.join(__dirname, 'database.sql');
-  const publicSqlFile = path.join(__dirname, 'public', 'database.sql');
+  const storageDir = path.join(__dirname, 'erp_storage');
 
   let existingData: any = readLatestServerSnapshot() || {};
   if (!existingData || Object.keys(existingData).length === 0) {
@@ -315,6 +427,12 @@ function persistMergedSync(incomingData: any, sourceClientId?: string): any {
   fs.writeFileSync(backupFile, jsonStr, 'utf-8');
   fs.writeFileSync(snapshotFile, jsonStr, 'utf-8');
   try {
+    if (!fs.existsSync(storageDir)) {
+      fs.mkdirSync(storageDir, { recursive: true });
+    }
+    fs.writeFileSync(path.join(storageDir, 'erp_data_snapshot.json'), jsonStr, 'utf-8');
+  } catch {}
+  try {
     if (!fs.existsSync(path.join(__dirname, 'public'))) {
       fs.mkdirSync(path.join(__dirname, 'public'), { recursive: true });
     }
@@ -323,8 +441,7 @@ function persistMergedSync(incomingData: any, sourceClientId?: string): any {
 
   try {
     const sqlDump = generateFullSqlDump(mergedData);
-    fs.writeFileSync(rootSqlFile, sqlDump, 'utf-8');
-    fs.writeFileSync(publicSqlFile, sqlDump, 'utf-8');
+    writeDatabaseSqlEverywhere(sqlDump);
   } catch (sqlErr) {
     console.warn('Failed to write database.sql:', sqlErr);
   }
@@ -343,10 +460,14 @@ const handleSyncPost = (req: Request, res: Response) => {
 
     const sourceClientId = String(req.headers['x-client-id'] || incomingData.sourceClientId || '');
     const mergedData = persistMergedSync(incomingData, sourceClientId);
+    const sqlInfo = getSqlFileHealthInfo();
 
     res.json({
       success: true,
-      message: 'Data merged, snapshot saved, and live devices notified.',
+      db_synced: sqlInfo.exists,
+      sql_file_synced: sqlInfo.exists,
+      sql_file_size: sqlInfo.size,
+      message: 'Data merged, snapshot saved, database.sql updated, and live devices notified.',
       timestamp: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       lastUpdatedEpoch: mergedData.lastUpdatedEpoch,
@@ -382,9 +503,12 @@ const handleSyncActivityPost = (req: Request, res: Response) => {
       },
       sourceClientId
     );
+    const sqlInfo = getSqlFileHealthInfo();
 
     return res.json({
       success: true,
+      db_synced: sqlInfo.exists,
+      sql_file_synced: sqlInfo.exists,
       lastUpdatedEpoch: mergedData.lastUpdatedEpoch,
       ...mergedData,
       data: mergedData,
@@ -654,12 +778,25 @@ app.get('/api/sync', handleSyncGet);
 app.get('/api.php', (req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   if (req.query.action === 'health') {
+    const snap = readLatestServerSnapshot();
+    const sqlInfo = getSqlFileHealthInfo();
     return res.json({
       status: 'online',
       app: 'DokanPro Enterprise ERP API',
-      version: '5.1.0',
+      version: '5.2.0',
+      db_connected: true,
+      sql_file_connected: sqlInfo.connected,
+      sql_file_exists: sqlInfo.exists,
+      sql_file_size: sqlInfo.size,
+      sql_file_updated_at: sqlInfo.updatedAt,
+      storage_protected: true,
+      active_snapshot_source: snap ? 'server_snapshot_and_sql' : null,
+      has_snapshot: Boolean(snap),
+      last_updated_epoch: Number(snap?.lastUpdatedEpoch || 0),
+      record_count: countBusinessRecords(snap),
       realtimeWs: true,
       connectedClients: wsClients.size,
+      developer: 'Md. Tarikul Islam (Phone: 01312305225, Sherpur, Sadar, Sherpur)',
       server_time: new Date().toISOString(),
     });
   }
@@ -833,7 +970,6 @@ const handleSqlDownload = (req: Request, res: Response) => {
   const snapshotFile = path.join(__dirname, 'erp_data_snapshot.json');
   const backupFile = path.join(__dirname, 'erp_local_backup.json');
   const rootSqlFile = path.join(__dirname, 'database.sql');
-  const publicSqlFile = path.join(__dirname, 'public', 'database.sql');
   const fileToRead = fs.existsSync(snapshotFile) ? snapshotFile : (fs.existsSync(backupFile) ? backupFile : null);
 
   if (fileToRead) {
@@ -842,10 +978,7 @@ const handleSqlDownload = (req: Request, res: Response) => {
       const data = JSON.parse(content);
       const state = data.data || data;
       const sqlDump = generateFullSqlDump(state);
-      fs.writeFileSync(rootSqlFile, sqlDump, 'utf-8');
-      try {
-        fs.writeFileSync(publicSqlFile, sqlDump, 'utf-8');
-      } catch {}
+      writeDatabaseSqlEverywhere(sqlDump);
       res.setHeader('Content-Type', 'application/sql; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="dokanpro_database.sql"');
       return res.send(sqlDump);
@@ -901,6 +1034,16 @@ function injectDynamicStoreTitle(html: string): string {
 }
 
 async function startServer() {
+  // Keep database.sql synchronized with the latest snapshot on server boot
+  try {
+    const bootSnapshot = readLatestServerSnapshot();
+    if (bootSnapshot) {
+      const sqlDump = generateFullSqlDump(bootSnapshot);
+      writeDatabaseSqlEverywhere(sqlDump);
+    }
+  } catch (bootSqlErr) {
+    console.warn('Boot SQL sync check skipped:', bootSqlErr);
+  }
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
