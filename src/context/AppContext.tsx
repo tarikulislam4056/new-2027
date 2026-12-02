@@ -4520,15 +4520,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!targetUrl) return usersRef.current;
 
     try {
-      const fetched = await fetchSnapshotWithFallback(targetUrl, 8000);
+      const fetched = await fetchSnapshotWithFallback(targetUrl, 10000);
       if (fetched) {
         const { json, usedUrl } = fetched;
-        const hasServerPayload = Boolean(
-          json &&
-            !json.empty &&
-            (json.data || json.products || json.saleInvoices || json.purchaseInvoices || json.parties || json.companySettings || json.users || json.activityLogs)
-        );
-        if (hasServerPayload) {
+        if (json && typeof json === 'object') {
           lastAuthoritativePullTimeRef.current = Date.now();
           return applyServerSnapshot(json, {
             quiet: true,
@@ -4587,9 +4582,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let pingTimer: ReturnType<typeof setInterval> | null = null;
     let reconnectAttempt = 0;
 
-    // 1. Immediate HTTP boot pull (ensures data & users load even before WS handshake completes)
+    // 1. Immediate authoritative boot pull on load (forces single source of truth from database.sql)
     const initTimer = setTimeout(() => {
-      triggerServerPull(undefined, true);
+      triggerServerPull(undefined, true, true);
     }, 10);
 
     // 2. Real-time WebSocket connection to /ws on same host/port
