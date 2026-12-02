@@ -909,7 +909,15 @@ const sanitizeParties = (list: Party[]): Party[] =>
   }));
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Settings & Theme
+  // Clear stale browser localStorage cache on fresh boot / unauthenticated device so it never loads old local cache
+  try {
+    const hasActiveSession = sessionStorage.getItem('DOKANPRO_IS_LOGGED_IN') === 'true';
+    if (!hasActiveSession) {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      localStorage.removeItem('DOKANPRO_PRODUCTS_BACKUP');
+      localStorage.removeItem('DOKANPRO_HAS_UNSYNCED_CHANGES');
+    }
+  } catch {}
   const [language, setLanguage] = useState<Language>(() => getPersistedData('language', 'en'));
   const [theme, setTheme] = useState<Theme>(() => getPersistedData('theme', 'light'));
   const [activeTab, setActiveTab] = useState<ViewTab>('dashboard');
@@ -4020,9 +4028,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isIncomingSyncRef.current = true;
 
     const isRecentLocalMutation = Date.now() - lastLocalMutationTimeRef.current < 5000;
-    // Anti-loss merge: always merge local non-tombstoned entries unless an explicit admin data reset wipe is requested
-    const shouldMergeLocal = !data.is_reset_wipe && (
-      !forceAuthoritative ||
+    // When forceAuthoritative is true (e.g. fresh device login or boot), strictly adopt server snapshot without merging old local artifacts
+    const shouldMergeLocal = !data.is_reset_wipe && !forceAuthoritative && (
       isRecentLocalMutation ||
       hasUnsyncedChangesRef.current ||
       localHasAnyRecords
