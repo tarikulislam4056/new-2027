@@ -1763,13 +1763,13 @@ function generate_full_sql_dump_php($input) {
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `type` varchar(50) NOT NULL,\n";
     $sql .= "  `flow` varchar(10) NOT NULL,\n";
-    $sql .= "  `partyId` varchar(50) DEFAULT NULL,\n";
+    $sql .= "  `partyId` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `partyName` varchar(200) DEFAULT NULL,\n";
     $sql .= "  `partyType` varchar(50) DEFAULT NULL,\n";
     $sql .= "  `amount` decimal(14,2) NOT NULL DEFAULT 0.00,\n";
-    $sql .= "  `walletId` varchar(50) DEFAULT NULL,\n";
+    $sql .= "  `walletId` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `walletName` varchar(150) DEFAULT NULL,\n";
-    $sql .= "  `referenceId` varchar(50) DEFAULT NULL,\n";
+    $sql .= "  `referenceId` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `referenceNo` varchar(100) DEFAULT NULL,\n";
     $sql .= "  `remarks` text DEFAULT NULL,\n";
     $sql .= "  `createdBy` varchar(100) DEFAULT NULL,\n";
@@ -1811,7 +1811,7 @@ function generate_full_sql_dump_php($input) {
     $sql .= "  `date` varchar(50) NOT NULL,\n";
     $sql .= "  `type` varchar(50) NOT NULL,\n";
     $sql .= "  `amount` decimal(14,2) NOT NULL DEFAULT 0.00,\n";
-    $sql .= "  `walletId` varchar(50) NOT NULL,\n";
+    $sql .= "  `walletId` varchar(100) NOT NULL,\n";
     $sql .= "  `walletName` varchar(150) DEFAULT NULL,\n";
     $sql .= "  `reason` text DEFAULT NULL,\n";
     $sql .= "  `authorizedBy` varchar(100) DEFAULT NULL,\n";
@@ -2533,9 +2533,9 @@ switch ($action) {
         if ($pdo) {
             try {
                 $pdo->exec("CREATE TABLE IF NOT EXISTS `activity_logs` (
-                    `id` varchar(50) NOT NULL PRIMARY KEY,
+                    `id` varchar(100) NOT NULL PRIMARY KEY,
                     `timestamp` varchar(50) NOT NULL,
-                    `userId` varchar(50) DEFAULT NULL,
+                    `userId` varchar(100) DEFAULT NULL,
                     `userName` varchar(150) DEFAULT NULL,
                     `role` varchar(50) DEFAULT NULL,
                     `action` varchar(100) NOT NULL,

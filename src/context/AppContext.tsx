@@ -3332,17 +3332,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? `${window.location.origin}/api/sync-activity`
       : (targetUrl.includes('?') ? `${targetUrl}&action=sync_activity` : `${targetUrl}?action=sync_activity`);
 
+    const reqStartMutationTime = lastLocalMutationTimeRef.current;
+    const bodyStr = JSON.stringify({
+      activityLog,
+      sourceClientId: clientIdRef.current,
+    });
+
     fetch(endpoint, {
       method: 'POST',
       headers: buildSyncHeaders(endpoint, { 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        activityLog,
-        sourceClientId: clientIdRef.current,
-      }),
-      keepalive: true,
+      body: bodyStr,
+      ...(bodyStr.length < 48000 ? { keepalive: true } : {}),
     })
       .then(res => (res.ok ? res.json() : null))
       .then(json => {
+        if (lastLocalMutationTimeRef.current !== reqStartMutationTime) {
+          return;
+        }
         if (json && json.success && (json.data || json.products || json.activityLogs)) {
           applyServerSnapshot(json.data || json, { quiet: true, isRealTimeWs: false });
         }
@@ -3545,7 +3551,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: payloadStr,
-          keepalive: true,
+          ...(payloadStr.length < 48000 ? { keepalive: true } : {}),
         });
         if (!res.ok) return false;
         const json = await res.json();
@@ -3810,7 +3816,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             headers: buildSyncHeaders(endpoint, { 'Content-Type': 'application/json' }),
             body: payloadBodyStr,
             signal: controller.signal,
-            keepalive: true,
           });
           clearTimeout(timeoutId);
           if (attemptRes.ok) {
@@ -3830,9 +3835,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (!res) {
         const errText = lastErrorText || 'Server connection error during sync';
-        if (!silent) {
-          setServerSyncStatus({ success: false, message: errText });
-        } else {
+        setServerSyncStatus({ success: false, message: errText });
+        if (silent) {
           console.warn('Background server push error:', errText);
         }
         return false;
@@ -3892,21 +3896,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         return true;
       } else {
-        if (!silent) {
-          setServerSyncStatus({
-            success: false,
-            message: json?.message || 'Push sync failed',
-          });
-        }
+        setServerSyncStatus({
+          success: false,
+          message: json?.message || 'Push sync failed',
+        });
         return false;
       }
     } catch (err: any) {
-      if (!silent) {
-        setServerSyncStatus({
-          success: false,
-          message: err?.message || 'Server connection error during sync',
-        });
-      }
+      setServerSyncStatus({
+        success: false,
+        message: err?.message || 'Server connection error during sync',
+      });
       return false;
     } finally {
       if (!silent) {
@@ -4468,9 +4468,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
 
-      // Discard stale background pull if user mutated or pushed state while request was in flight
+      // Discard stale pull if user mutated or pushed state while request was in flight
       if (
-        !forceAuthoritative &&
+        (!forceAuthoritative || isLoggedInRef.current) &&
         (lastLocalMutationTimeRef.current !== pullStartMutationTime ||
           lastPushTimeRef.current !== pullStartPushTime)
       ) {
@@ -11353,8 +11353,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    const targetIdx = resolveWalletIndex(wallets, adjData.walletId, adjData.walletName);
-    const targetWallet = targetIdx >= 0 ? wallets[targetIdx] : undefined;
+    const liveWallets = walletsRef.current;
+    const targetIdx = resolveWalletIndex(liveWallets, adjData.walletId, adjData.walletName);
+    const targetWallet = targetIdx >= 0 ? liveWallets[targetIdx] : undefined;
     if (!targetWallet) {
       showToast(
         language === 'bn' ? 'সঠিক ক্যাশ বা ওয়ালেট অ্যাকাউন্ট পাওয়া যায়নি!' : 'Target wallet not found!',
@@ -11376,7 +11377,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    const voucherNo = `CADJ-2026-${100 + cashAdjustments.length + 1}`;
+    const voucherNo = `CADJ-2026-${100 + cashAdjustmentsRef.current.length + 1}`;
     const today = getLocalDateString();
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
 
@@ -11396,7 +11397,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     markLocalStateMutated();
 
     // Compute updated wallets synchronously
-    let nextWallets = walletsRef.current;
+    let nextWallets = liveWallets;
     if (adjData.type === 'CASH_ADD') {
       nextWallets = creditAmountToWallets(nextWallets, numAmount, targetWallet.id, targetWallet.name);
     } else {
@@ -11412,6 +11413,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       }
     }
+    walletsRef.current = nextWallets;
     setWallets(nextWallets);
 
     // Day Book entry
@@ -11432,9 +11434,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: `${today} ${nowTime}`,
     };
     const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
     setDayBookEntries(nextDayBook);
 
     const nextCashAdjustments = [newAdj, ...cashAdjustmentsRef.current];
+    cashAdjustmentsRef.current = nextCashAdjustments;
     setCashAdjustments(nextCashAdjustments);
 
     commitAndSyncState(

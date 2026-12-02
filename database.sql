@@ -1,6 +1,6 @@
 -- =========================================================================
 -- DokanPro Enterprise ERP - Production-Grade MySQL/MariaDB Database Dump
--- Generated At : 2026-12-02T06:17:32.786Z (02/12/2026)
+-- Generated At : 2026-12-02T06:34:05.491Z (02/12/2026)
 -- Developer    : Md. Tarikul Islam
 -- Phone        : 01312305225
 -- Address      : Sherpur, Sadar, Sherpur
@@ -625,13 +625,13 @@ CREATE TABLE `daybook_entries` (
   `date` varchar(50) NOT NULL,
   `type` varchar(50) NOT NULL,
   `flow` varchar(10) NOT NULL,
-  `partyId` varchar(50) DEFAULT NULL,
+  `partyId` varchar(100) DEFAULT NULL,
   `partyName` varchar(200) DEFAULT NULL,
   `partyType` varchar(50) DEFAULT NULL,
   `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `walletId` varchar(50) DEFAULT NULL,
+  `walletId` varchar(100) DEFAULT NULL,
   `walletName` varchar(150) DEFAULT NULL,
-  `referenceId` varchar(50) DEFAULT NULL,
+  `referenceId` varchar(100) DEFAULT NULL,
   `referenceNo` varchar(100) DEFAULT NULL,
   `remarks` text DEFAULT NULL,
   `createdBy` varchar(100) DEFAULT NULL,
@@ -648,7 +648,7 @@ CREATE TABLE `cash_adjustments` (
   `date` varchar(50) NOT NULL,
   `type` varchar(50) NOT NULL,
   `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `walletId` varchar(50) NOT NULL,
+  `walletId` varchar(100) NOT NULL,
   `walletName` varchar(150) DEFAULT NULL,
   `reason` text DEFAULT NULL,
   `authorizedBy` varchar(100) DEFAULT NULL,

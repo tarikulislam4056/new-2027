@@ -702,7 +702,7 @@
       "name": "Main Cash Drawer",
       "nameBn": "মূল ক্যাশ ড্রয়ার (নগদ)",
       "type": "CASH",
-      "balance": 0,
+      "balance": 5000,
       "isActive": true,
       "colorCode": "#10B981"
     },
@@ -896,9 +896,39 @@
       "remarks": "Credit Purchase / বাকি ক্রয় from মোঃ বোরহান উদ্দিন (Total: ৳500, Due: ৳500)",
       "createdBy": "usr-1",
       "createdAt": "2026-11-24 09:34:49"
+    },
+    {
+      "id": "db-test-999",
+      "voucherNo": "CADJ-2026-999",
+      "date": "2026-12-02",
+      "type": "CASH_ADD",
+      "flow": "IN",
+      "partyName": "Admin",
+      "partyType": "INTERNAL",
+      "amount": 5000,
+      "walletId": "w-cash",
+      "walletName": "Main Cash Drawer",
+      "referenceNo": "CADJ-2026-999",
+      "remarks": "Cash Adjustment [Add]: Test Cash Add",
+      "createdBy": "usr-1",
+      "createdAt": "2026-12-02 12:30:00"
     }
   ],
-  "cashAdjustments": [],
+  "cashAdjustments": [
+    {
+      "id": "cadj-test-999",
+      "voucherNo": "CADJ-2026-999",
+      "date": "2026-12-02",
+      "type": "CASH_ADD",
+      "amount": 5000,
+      "walletId": "w-cash",
+      "walletName": "Main Cash Drawer",
+      "reason": "Test Cash Add",
+      "authorizedBy": "Admin",
+      "createdBy": "usr-1",
+      "createdAt": "2026-12-02 12:30:00"
+    }
+  ],
   "expiredReturnLogs": [],
   "activityLogs": [
     {
@@ -1065,7 +1095,7 @@
     "dueReminderTemplate": "সম্মানিত {customer_name}, {store_name}-এ আপনার বর্তমান বকেয়া ৳{current_due} টাকা। অনুগ্রহ করে বকেয়া পরিশোধ করার জন্য বিনীত অনুরোধ করা হচ্ছে। যোগাযোগ: {store_phone}",
     "warrantyResolvedTemplate": "সম্মানিত {customer_name}, আপনার ওয়ারেন্টি ক্লেইম (টিকিট #{ticket_no}, {product_name}) সমাধান ({status}) হয়েছে। নোট: {note}। অনুগ্রহ করে দোকান থেকে পণ্যটি সংগ্রহ করার অনুরোধ করা হলো। ধন্যবাদ, {store_name}"
   },
-  "lastUpdatedEpoch": 1795492594516,
+  "lastUpdatedEpoch": 1796193259337,
   "is_reset_wipe": false,
   "deletedProductIds": [],
   "deletedEntityIds": {
@@ -2942,5 +2972,6 @@
     }
   ],
   "language": "en",
-  "theme": "light"
+  "theme": "light",
+  "employeeAttendances": []
 }
