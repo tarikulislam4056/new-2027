@@ -811,6 +811,10 @@ export interface EmployeeAttendance {
   updatedAt: string;
   updatedBy?: string;
   createdBy?: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  overtimeHours?: number;
+  markedBy?: string;
 }
 
 export interface Employee {

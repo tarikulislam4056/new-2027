@@ -1045,23 +1045,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...policy,
       id: `war-pol-${Date.now()}`,
     };
-    setWarrantyPolicies(prev => [newPol, ...prev]);
+    const nextPolicies = [newPol, ...warrantyPoliciesRef.current];
+    setWarrantyPolicies(nextPolicies);
+    commitAndSyncState({ warrantyPolicies: nextPolicies }, ['warrantyPolicies']);
     showToast(language === 'bn' ? 'ওয়ারেন্টি পলিসি সফলভাবে তৈরি করা হয়েছে' : 'Warranty policy created successfully', 'success');
     return newPol;
   };
 
   const updateWarrantyPolicy = (id: string, updates: Partial<WarrantyPolicy>) => {
-    setWarrantyPolicies(prev => prev.map(p => (p.id === id ? { ...p, ...updates } : p)));
+    const nextPolicies = warrantyPoliciesRef.current.map(p => (p.id === id ? { ...p, ...updates } : p));
+    setWarrantyPolicies(nextPolicies);
+    commitAndSyncState({ warrantyPolicies: nextPolicies }, ['warrantyPolicies']);
     showToast(language === 'bn' ? 'ওয়ারেন্টি পলিসি আপডেট করা হয়েছে' : 'Warranty policy updated', 'success');
   };
 
   const deleteWarrantyPolicy = (id: string) => {
-    const pol = warrantyPolicies.find(p => p.id === id);
-    setWarrantyPolicies(prev => prev.filter(p => p.id !== id));
+    const pol = warrantyPoliciesRef.current.find(p => p.id === id);
+    const nextPolicies = warrantyPoliciesRef.current.filter(p => p.id !== id);
+    setWarrantyPolicies(nextPolicies);
     recordDeletedTombstones('warrantyPolicies', [id]);
 
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
+      commitAndSyncState(
+        { warrantyPolicies: nextPolicies, deletedEntityIds: deletedEntityIdsRef.current },
+        ['warrantyPolicies', 'deletedEntityIds']
+      );
       archiveAdminDeletion([
         {
           entityType: 'WARRANTY_POLICY',
@@ -1088,13 +1097,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: id,
       targetName: `Warranty Policy '${pol?.name || id}'`,
     });
+    commitAndSyncState(
+      { warrantyPolicies: nextPolicies, deletedEntityIds: deletedEntityIdsRef.current, activityLogs: activityLogsRef.current },
+      ['warrantyPolicies', 'deletedEntityIds', 'activityLogs']
+    );
     showToast(language === 'bn' ? `ওয়ারেন্টি পলিসি (${nowStr}) মুছে ফেলা হয়েছে` : `Warranty policy deleted on ${nowStr}`, 'info');
   };
 
   const addWarrantyRecord = (record: Omit<WarrantyRecord, 'id' | 'createdAt'>): WarrantyRecord => {
     if (record.serialNumber && record.serialNumber.trim()) {
       const serial = record.serialNumber.trim();
-      const duplicateRecord = warrantyRecords.find(
+      const duplicateRecord = warrantyRecordsRef.current.find(
         r => r.serialNumber && r.serialNumber.trim().toLowerCase() === serial.toLowerCase()
       );
       if (duplicateRecord) {
@@ -1113,7 +1126,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `war-rec-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       createdAt: new Date().toLocaleString(),
     };
-    setWarrantyRecords(prev => [newRec, ...prev]);
+    const nextRecords = [newRec, ...warrantyRecordsRef.current];
+    setWarrantyRecords(nextRecords);
+    commitAndSyncState({ warrantyRecords: nextRecords }, ['warrantyRecords']);
     showToast(language === 'bn' ? 'ওয়ারেন্টি কার্ড রেজিস্টার করা হয়েছে' : 'Warranty card registered successfully', 'success');
     return newRec;
   };
@@ -1121,7 +1136,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateWarrantyRecord = (id: string, updates: Partial<WarrantyRecord>) => {
     if (updates.serialNumber && updates.serialNumber.trim()) {
       const serial = updates.serialNumber.trim();
-      const duplicateRecord = warrantyRecords.find(
+      const duplicateRecord = warrantyRecordsRef.current.find(
         r => r.id !== id && r.serialNumber && r.serialNumber.trim().toLowerCase() === serial.toLowerCase()
       );
       if (duplicateRecord) {
@@ -1134,15 +1149,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
     }
-    setWarrantyRecords(prev => prev.map(r => (r.id === id ? { ...r, ...updates } : r)));
+    const nextRecords = warrantyRecordsRef.current.map(r => (r.id === id ? { ...r, ...updates } : r));
+    setWarrantyRecords(nextRecords);
+    commitAndSyncState({ warrantyRecords: nextRecords }, ['warrantyRecords']);
     showToast(language === 'bn' ? 'ওয়ারেন্টি রেকর্ড আপডেট করা হয়েছে' : 'Warranty record updated', 'success');
   };
 
   const deleteWarrantyRecord = (id: string) => {
-    const rec = warrantyRecords.find(r => r.id === id);
-    const linkedClaims = warrantyClaims.filter(c => c.warrantyRecordId === id);
-    setWarrantyRecords(prev => prev.filter(r => r.id !== id));
-    setWarrantyClaims(prev => prev.filter(c => c.warrantyRecordId !== id));
+    const rec = warrantyRecordsRef.current.find(r => r.id === id);
+    const linkedClaims = warrantyClaimsRef.current.filter(c => c.warrantyRecordId === id);
+    const nextRecords = warrantyRecordsRef.current.filter(r => r.id !== id);
+    const nextClaims = warrantyClaimsRef.current.filter(c => c.warrantyRecordId !== id);
+    setWarrantyRecords(nextRecords);
+    setWarrantyClaims(nextClaims);
     recordDeletedTombstones('warrantyRecords', [id]);
     if (linkedClaims.length > 0) {
       recordDeletedTombstones('warrantyClaims', linkedClaims.map(c => c.id));
@@ -1150,6 +1169,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
+      commitAndSyncState(
+        { warrantyRecords: nextRecords, warrantyClaims: nextClaims, deletedEntityIds: deletedEntityIdsRef.current },
+        ['warrantyRecords', 'warrantyClaims', 'deletedEntityIds']
+      );
       archiveAdminDeletion([
         {
           entityType: 'WARRANTY_RECORD',
@@ -1177,6 +1200,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: id,
       targetName: `Warranty Record #${rec?.warrantyCode || id}`,
     });
+    commitAndSyncState(
+      { warrantyRecords: nextRecords, warrantyClaims: nextClaims, deletedEntityIds: deletedEntityIdsRef.current, activityLogs: activityLogsRef.current },
+      ['warrantyRecords', 'warrantyClaims', 'deletedEntityIds', 'activityLogs']
+    );
 
     showToast(language === 'bn' ? `ওয়ারেন্টি রেকর্ড (${nowStr}) মুছে ফেলা হয়েছে` : `Warranty record deleted on ${nowStr}`, 'info');
   };
@@ -1196,17 +1223,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
       createdAt: new Date().toLocaleString(),
     };
-    setWarrantyClaims(prev => [newClaim, ...prev]);
+    const nextClaims = [newClaim, ...warrantyClaimsRef.current];
+    setWarrantyClaims(nextClaims);
+    let nextRecords = warrantyRecordsRef.current;
     if (claim.warrantyRecordId) {
-      setWarrantyRecords(prev => prev.map(r => r.id === claim.warrantyRecordId ? { ...r, status: 'CLAIMED' } : r));
+      nextRecords = warrantyRecordsRef.current.map(r => r.id === claim.warrantyRecordId ? { ...r, status: 'CLAIMED' as const } : r);
+      setWarrantyRecords(nextRecords);
     }
+    commitAndSyncState(
+      {
+        warrantyClaims: nextClaims,
+        ...(claim.warrantyRecordId ? { warrantyRecords: nextRecords } : {}),
+      },
+      claim.warrantyRecordId ? ['warrantyClaims', 'warrantyRecords'] : ['warrantyClaims']
+    );
     showToast(language === 'bn' ? `ওয়ারেন্টি ক্লেইম টিকিট ${newClaim.claimTicketNo} সাকসেসফুল!` : `Warranty claim ticket ${newClaim.claimTicketNo} registered`, 'success');
     return newClaim;
   };
 
   const updateWarrantyClaimStatus = (id: string, status: WarrantyClaimStatus, note?: string, updates?: Partial<WarrantyClaim>) => {
     let updatedClaimObj: WarrantyClaim | undefined;
-    setWarrantyClaims(prev => prev.map(c => {
+    const nextClaims = warrantyClaimsRef.current.map(c => {
       if (c.id === id) {
         const newAction = {
           id: `act-${Date.now()}`,
@@ -1225,7 +1262,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return updated;
       }
       return c;
-    }));
+    });
+    setWarrantyClaims(nextClaims);
+    commitAndSyncState({ warrantyClaims: nextClaims }, ['warrantyClaims']);
     showToast(language === 'bn' ? `ক্লেইম স্ট্যাটাস পরিবর্তিত হয়ে "${status}" হয়েছে` : `Claim status updated to "${status}"`, 'success');
 
     // Auto SMS on Warranty Resolved
@@ -1233,8 +1272,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (
       updatedClaimObj &&
       resolvedStatuses.includes(status) &&
-      smsConfig.enabled &&
-      smsConfig.autoSendOnWarrantyResolved !== false &&
+      smsConfigRef.current.enabled &&
+      smsConfigRef.current.autoSendOnWarrantyResolved !== false &&
       updatedClaimObj.customerPhone
     ) {
       sendWarrantyClaimSms(updatedClaimObj, note).catch(err => console.warn('Warranty Resolved SMS trigger error:', err));
@@ -1242,12 +1281,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteWarrantyClaim = (id: string) => {
-    const claim = warrantyClaims.find(c => c.id === id);
-    setWarrantyClaims(prev => prev.filter(c => c.id !== id));
+    const claim = warrantyClaimsRef.current.find(c => c.id === id);
+    const nextClaims = warrantyClaimsRef.current.filter(c => c.id !== id);
+    setWarrantyClaims(nextClaims);
     recordDeletedTombstones('warrantyClaims', [id]);
 
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
+      commitAndSyncState(
+        { warrantyClaims: nextClaims, deletedEntityIds: deletedEntityIdsRef.current },
+        ['warrantyClaims', 'deletedEntityIds']
+      );
       archiveAdminDeletion([
         {
           entityType: 'WARRANTY_CLAIM',
@@ -1275,12 +1319,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: id,
       targetName: `Warranty Claim Ticket #${claim?.claimTicketNo || id}`,
     });
+    commitAndSyncState(
+      { warrantyClaims: nextClaims, deletedEntityIds: deletedEntityIdsRef.current, activityLogs: activityLogsRef.current },
+      ['warrantyClaims', 'deletedEntityIds', 'activityLogs']
+    );
 
     showToast(language === 'bn' ? `ওয়ারেন্টি ক্লেইম টিকেট (${nowStr}) মুছে ফেলা হয়েছে` : `Warranty claim ticket deleted on ${nowStr}`, 'info');
   };
 
   const addPurchaseOrder = (poData: Omit<PurchaseOrder, 'id' | 'poNumber' | 'createdAt'>) => {
-    const poNumber = `PO-${new Date().getFullYear()}-${String(purchaseOrders.length + 1).padStart(3, '0')}`;
+    const poNumber = `PO-${new Date().getFullYear()}-${String(purchaseOrdersRef.current.length + 1).padStart(3, '0')}`;
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const creatorName = currentUser?.fullName || currentUser?.username || 'Admin';
     const newPO: PurchaseOrder = {
@@ -1300,7 +1348,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       ],
     };
-    setPurchaseOrders(prev => [newPO, ...prev]);
+    const nextPOs = [newPO, ...purchaseOrdersRef.current];
+    setPurchaseOrders(nextPOs);
+    commitAndSyncState({ purchaseOrders: nextPOs }, ['purchaseOrders']);
     showToast(language === 'bn' ? `ক্রয় আদেশ ${poNumber} তৈরি করা হয়েছে।` : `Purchase Order ${poNumber} created successfully.`, 'success');
     return newPO;
   };
@@ -1310,7 +1360,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const today = new Date().toISOString().split('T')[0];
 
-    setPurchaseOrders(prev => prev.map(po => {
+    const nextPOs = purchaseOrdersRef.current.map(po => {
       if (po.id === id) {
         const update: Partial<PurchaseOrder> = { status };
         const existingContributors = po.contributors || [
@@ -1351,15 +1401,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...po, ...update };
       }
       return po;
-    }));
+    });
+    setPurchaseOrders(nextPOs);
+    commitAndSyncState({ purchaseOrders: nextPOs }, ['purchaseOrders']);
     showToast(language === 'bn' ? 'ক্রয় আদেশের স্ট্যাটাস আপডেট করা হয়েছে।' : 'Purchase Order status updated.', 'success');
   };
 
   const deletePurchaseOrder = (id: string) => {
-    const po = purchaseOrders.find(p => p.id === id);
-    setPurchaseOrders(prev => prev.filter(p => p.id !== id));
+    const po = purchaseOrdersRef.current.find(p => p.id === id);
+    const nextPOs = purchaseOrdersRef.current.filter(p => p.id !== id);
+    setPurchaseOrders(nextPOs);
     recordDeletedTombstones('purchaseOrders', [id]);
     if (isAdminUser()) {
+      commitAndSyncState(
+        { purchaseOrders: nextPOs, deletedEntityIds: deletedEntityIdsRef.current },
+        ['purchaseOrders', 'deletedEntityIds']
+      );
       archiveAdminDeletion([
         {
           entityType: 'PURCHASE_ORDER',
@@ -1389,11 +1446,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetName: `PO #${po.poNumber}`,
       });
     }
+    commitAndSyncState(
+      { purchaseOrders: nextPOs, deletedEntityIds: deletedEntityIdsRef.current, activityLogs: activityLogsRef.current },
+      ['purchaseOrders', 'deletedEntityIds', 'activityLogs']
+    );
     showToast(language === 'bn' ? 'ক্রয় আদেশ মুছে ফেলা হয়েছে।' : 'Purchase order deleted.', 'info');
   };
 
   const addQuotation = (qData: Omit<Quotation, 'id' | 'quotationNumber' | 'createdAt'>) => {
-    const quotationNumber = `QT-${new Date().getFullYear()}-${String(quotations.length + 1).padStart(3, '0')}`;
+    const quotationNumber = `QT-${new Date().getFullYear()}-${String(quotationsRef.current.length + 1).padStart(3, '0')}`;
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const creatorName = currentUser?.fullName || currentUser?.username || 'Admin';
     const newQuotation: Quotation = {
@@ -1413,7 +1474,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       ],
     };
-    setQuotations(prev => [newQuotation, ...prev]);
+    const nextQuotes = [newQuotation, ...quotationsRef.current];
+    setQuotations(nextQuotes);
+    commitAndSyncState({ quotations: nextQuotes }, ['quotations']);
     showToast(language === 'bn' ? `কোটেশন ${quotationNumber} তৈরি করা হয়েছে।` : `Quotation ${quotationNumber} created successfully.`, 'success');
     return newQuotation;
   };
@@ -1423,7 +1486,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const today = new Date().toISOString().split('T')[0];
 
-    setQuotations(prev => prev.map(q => {
+    const nextQuotes = quotationsRef.current.map(q => {
       if (q.id === id) {
         const update: Partial<Quotation> = { status };
         const existingContributors = q.contributors || [
@@ -1465,15 +1528,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...q, ...update };
       }
       return q;
-    }));
+    });
+    setQuotations(nextQuotes);
+    commitAndSyncState({ quotations: nextQuotes }, ['quotations']);
     showToast(language === 'bn' ? 'কোটেশন স্ট্যাটাস আপডেট করা হয়েছে।' : 'Quotation status updated.', 'success');
   };
 
   const deleteQuotation = (id: string) => {
-    const q = quotations.find(item => item.id === id);
-    setQuotations(prev => prev.filter(item => item.id !== id));
+    const q = quotationsRef.current.find(item => item.id === id);
+    const nextQuotes = quotationsRef.current.filter(item => item.id !== id);
+    setQuotations(nextQuotes);
     recordDeletedTombstones('quotations', [id]);
     if (isAdminUser()) {
+      commitAndSyncState(
+        { quotations: nextQuotes, deletedEntityIds: deletedEntityIdsRef.current },
+        ['quotations', 'deletedEntityIds']
+      );
       archiveAdminDeletion([
         {
           entityType: 'QUOTATION',
@@ -1503,11 +1573,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetName: `QT #${q.quotationNumber}`,
       });
     }
+    commitAndSyncState(
+      { quotations: nextQuotes, deletedEntityIds: deletedEntityIdsRef.current, activityLogs: activityLogsRef.current },
+      ['quotations', 'deletedEntityIds', 'activityLogs']
+    );
     showToast(language === 'bn' ? 'কোটেশন মুছে ফেলা হয়েছে।' : 'Quotation deleted.', 'info');
   };
 
   const convertQuotationToSale = (qId: string, paidAmount: number, walletId: string, paymentMethod: PaymentMethod, customInvoiceNumber?: string): SaleInvoice | null => {
-    const quotation = quotations.find(q => q.id === qId);
+    const quotation = quotationsRef.current.find(q => q.id === qId);
     if (!quotation) {
       showToast(language === 'bn' ? 'কোটেশন পাওয়া যায়নি!' : 'Quotation not found!', 'error');
       return null;
@@ -1532,7 +1606,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       customerPhone: quotation.customerPhone,
       customerAddress: quotation.customerAddress,
       items: quotation.items.map(item => {
-        const prod = products.find(p => p.id === item.productId);
+        const prod = productsRef.current.find(p => p.id === item.productId);
         const factor = getEffectiveConversionFactor(item, prod);
         return {
           ...item,
@@ -1559,46 +1633,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (saleInvoice) {
       // Update the Sale Invoice with Quotation Creator + Converter audit trail
-      setSaleInvoices(prev =>
-        prev.map(inv => {
-          if (inv.id === saleInvoice.id) {
-            return {
-              ...inv,
-              createdBy: quoteCreatorName,
-              completedBy: converterName,
-              convertedBy: converterName,
-              approvedBy: quotation.approvedBy,
-              contributors: [
-                {
-                  action: 'Quotation Created',
-                  actionBn: 'কোটেশন তৈরি',
-                  userName: quoteCreatorName,
-                  timestamp: quotation.createdAt,
-                },
-                ...(quotation.approvedBy
-                  ? [
-                      {
-                        action: 'Quotation Approved',
-                        actionBn: 'কোটেশন অনুমোদন',
-                        userName: quotation.approvedBy,
-                        timestamp: quotation.approvedAt,
-                      },
-                    ]
-                  : []),
-                {
-                  action: 'Converted & Finalized Sale',
-                  actionBn: 'বিক্রয়ে রূপান্তর ও চালান চূড়ান্ত',
-                  userName: converterName,
-                  userId: currentUser?.id,
-                  userRole: currentUser?.role,
-                  timestamp: `${today} ${nowTime}`,
-                },
-              ],
-            };
-          }
-          return inv;
-        })
-      );
+      const nextSales = saleInvoicesRef.current.map(inv => {
+        if (inv.id === saleInvoice.id) {
+          return {
+            ...inv,
+            createdBy: quoteCreatorName,
+            completedBy: converterName,
+            convertedBy: converterName,
+            approvedBy: quotation.approvedBy,
+            contributors: [
+              {
+                action: 'Quotation Created',
+                actionBn: 'কোটেশন তৈরি',
+                userName: quoteCreatorName,
+                timestamp: quotation.createdAt,
+              },
+              ...(quotation.approvedBy
+                ? [
+                    {
+                      action: 'Quotation Approved',
+                      actionBn: 'কোটেশন অনুমোদন',
+                      userName: quotation.approvedBy,
+                      timestamp: quotation.approvedAt,
+                    },
+                  ]
+                : []),
+              {
+                action: 'Converted & Finalized Sale',
+                actionBn: 'বিক্রয়ে রূপান্তর ও চালান চূড়ান্ত',
+                userName: converterName,
+                userId: currentUser?.id,
+                userRole: currentUser?.role,
+                timestamp: `${today} ${nowTime}`,
+              },
+            ],
+          };
+        }
+        return inv;
+      });
+      setSaleInvoices(nextSales);
 
       // Update Quotation with conversion details
       const existingQuoteContributors = quotation.contributors || [
@@ -1610,30 +1683,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       ];
 
-      setQuotations(prev =>
-        prev.map(q =>
-          q.id === qId
-            ? {
-                ...q,
-                status: 'CONVERTED_TO_SALE',
-                convertedSaleInvoiceId: saleInvoice.id,
-                convertedBy: converterName,
-                completedBy: converterName,
-                contributors: [
-                  ...existingQuoteContributors,
-                  {
-                    action: 'Converted to Sale Invoice',
-                    actionBn: 'বিক্রয় চালানে রূপান্তর',
-                    userName: converterName,
-                    userId: currentUser?.id,
-                    userRole: currentUser?.role,
-                    timestamp: `${today} ${nowTime}`,
-                  },
-                ],
-              }
-            : q
-        )
+      const nextQuotes = quotationsRef.current.map(q =>
+        q.id === qId
+          ? {
+              ...q,
+              status: 'CONVERTED_TO_SALE' as const,
+              convertedSaleInvoiceId: saleInvoice.id,
+              convertedBy: converterName,
+              completedBy: converterName,
+              contributors: [
+                ...existingQuoteContributors,
+                {
+                  action: 'Converted to Sale Invoice',
+                  actionBn: 'বিক্রয় চালানে রূপান্তর',
+                  userName: converterName,
+                  userId: currentUser?.id,
+                  userRole: currentUser?.role,
+                  timestamp: `${today} ${nowTime}`,
+                },
+              ],
+            }
+          : q
       );
+      setQuotations(nextQuotes);
+      commitAndSyncState({ saleInvoices: nextSales, quotations: nextQuotes }, ['saleInvoices', 'quotations']);
       showToast(language === 'bn' ? 'কোটেশনটি সফলভাবে বিক্রয়ে রূপান্তরিত হয়েছে।' : 'Quotation successfully converted to sale.', 'success');
     }
 
@@ -1641,7 +1714,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addSalesOrder = (oData: Omit<SalesOrder, 'id' | 'orderNumber' | 'createdAt'>) => {
-    const orderNumber = `SO-${new Date().getFullYear()}-${String(salesOrders.length + 1).padStart(3, '0')}`;
+    const orderNumber = `SO-${new Date().getFullYear()}-${String(salesOrdersRef.current.length + 1).padStart(3, '0')}`;
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const creatorName = currentUser?.fullName || currentUser?.username || 'Admin';
     const newOrder: SalesOrder = {
@@ -1651,21 +1724,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: `${oData.date} ${nowTime}`,
       createdBy: creatorName,
     };
-    setSalesOrders(prev => [newOrder, ...prev]);
+    const nextOrders = [newOrder, ...salesOrdersRef.current];
+    setSalesOrders(nextOrders);
+    commitAndSyncState({ salesOrders: nextOrders }, ['salesOrders']);
     showToast(language === 'bn' ? `সেলস অর্ডার ${orderNumber} তৈরি করা হয়েছে।` : `Sales Order ${orderNumber} created successfully.`, 'success');
     return newOrder;
   };
 
   const updateSalesOrderStatus = (id: string, status: SalesOrderStatus) => {
-    setSalesOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o));
+    const nextOrders = salesOrdersRef.current.map(o => o.id === id ? { ...o, status } : o);
+    setSalesOrders(nextOrders);
+    commitAndSyncState({ salesOrders: nextOrders }, ['salesOrders']);
     showToast(language === 'bn' ? 'সেলস অর্ডার স্ট্যাটাস আপডেট করা হয়েছে।' : 'Sales order status updated.', 'success');
   };
 
   const updateSalesOrder = (id: string, oData: Partial<SalesOrder>) => {
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
-    setSalesOrders(prev => prev.map(o => o.id === id ? { ...o, ...oData } : o));
-    const ord = salesOrders.find(item => item.id === id);
+    const nextOrders = salesOrdersRef.current.map(o => o.id === id ? { ...o, ...oData } : o);
+    setSalesOrders(nextOrders);
+    const ord = salesOrdersRef.current.find(item => item.id === id);
     if (ord) {
       logActivity({
         actionType: 'USER_ACTION',
@@ -1676,14 +1752,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetName: `SO #${ord.orderNumber}`,
       });
     }
+    commitAndSyncState({ salesOrders: nextOrders, activityLogs: activityLogsRef.current }, ['salesOrders', 'activityLogs']);
     showToast(language === 'bn' ? 'সেলস অর্ডার সফলভাবে আপডেট করা হয়েছে।' : 'Sales order updated successfully.', 'success');
   };
 
   const deleteSalesOrder = (id: string) => {
-    const ord = salesOrders.find(item => item.id === id);
-    setSalesOrders(prev => prev.filter(item => item.id !== id));
+    const ord = salesOrdersRef.current.find(item => item.id === id);
+    const nextOrders = salesOrdersRef.current.filter(item => item.id !== id);
+    setSalesOrders(nextOrders);
     recordDeletedTombstones('salesOrders', [id]);
     if (isAdminUser()) {
+      commitAndSyncState(
+        { salesOrders: nextOrders, deletedEntityIds: deletedEntityIdsRef.current },
+        ['salesOrders', 'deletedEntityIds']
+      );
       archiveAdminDeletion([
         {
           entityType: 'SALES_ORDER',
@@ -1713,11 +1795,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetName: `SO #${ord.orderNumber}`,
       });
     }
+    commitAndSyncState(
+      { salesOrders: nextOrders, deletedEntityIds: deletedEntityIdsRef.current, activityLogs: activityLogsRef.current },
+      ['salesOrders', 'deletedEntityIds', 'activityLogs']
+    );
     showToast(language === 'bn' ? 'সেলস অর্ডার মুছে ফেলা হয়েছে।' : 'Sales order deleted.', 'info');
   };
 
   const convertSalesOrderToSale = (orderId: string, paidAmount: number, walletId: string, paymentMethod: PaymentMethod, customInvoiceNumber?: string): SaleInvoice | null => {
-    const order = salesOrders.find(o => o.id === orderId);
+    const order = salesOrdersRef.current.find(o => o.id === orderId);
     if (!order) {
       showToast(language === 'bn' ? 'সেলস অর্ডার পাওয়া যায়নি!' : 'Sales Order not found!', 'error');
       return null;
@@ -1729,7 +1815,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const saleItems: CartItem[] = order.items.map(i => {
-      const prod = products.find(p => p.id === i.productId);
+      const prod = productsRef.current.find(p => p.id === i.productId);
       const factor = getEffectiveConversionFactor(i, prod);
       return {
         productId: i.productId,
@@ -1754,7 +1840,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     let finalCustomerId = order.customerId;
     if (!finalCustomerId || finalCustomerId === 'walk-in') {
-      const matchedParty = parties.find(p => p.type === 'CUSTOMER' && ((order.customerPhone && p.phone && p.phone === order.customerPhone) || (order.customerName && p.name.toLowerCase() === order.customerName.toLowerCase())));
+      const matchedParty = partiesRef.current.find(p => p.type === 'CUSTOMER' && ((order.customerPhone && p.phone && p.phone === order.customerPhone) || (order.customerName && p.name.toLowerCase() === order.customerName.toLowerCase())));
       if (matchedParty) {
         finalCustomerId = matchedParty.id;
       }
@@ -1781,7 +1867,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     if (invoice) {
-      setSalesOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'CONVERTED_TO_SALE', convertedSaleInvoiceId: invoice.id } : o));
+      const nextOrders = salesOrdersRef.current.map(o => o.id === orderId ? { ...o, status: 'CONVERTED_TO_SALE' as const, convertedSaleInvoiceId: invoice.id } : o);
+      setSalesOrders(nextOrders);
+      commitAndSyncState({ salesOrders: nextOrders }, ['salesOrders']);
       showToast(language === 'bn' ? `সেলস অর্ডার সফলভাবে ইনভয়েজে রূপান্তরিত হয়েছে #${invoice.invoiceNumber}` : `Sales order converted to invoice #${invoice.invoiceNumber}`, 'success');
       return invoice;
     }
@@ -1789,7 +1877,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const convertPOToPurchaseBill = (poId: string, finalItems: PurchaseItem[], finalDiscount: number = 0, paidAmount: number = 0, walletId?: string, customBillNumber?: string): PurchaseInvoice | null => {
-    const po = purchaseOrders.find(p => p.id === poId);
+    const po = purchaseOrdersRef.current.find(p => p.id === poId);
     if (!po) {
       showToast(language === 'bn' ? 'ক্রয় আদেশ পাওয়া যায়নি!' : 'Purchase Order not found!', 'error');
       return null;
@@ -1808,11 +1896,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const finalGrandTotal = Math.max(0, finalSubtotal - finalDiscount);
     const dueAmount = Math.max(0, finalGrandTotal - safePaidAmount);
 
-    let finalWalletId = walletId || wallets[0]?.id || 'w-cash';
+    let finalWalletId = walletId || walletsRef.current[0]?.id || 'w-cash';
     let walletName = 'Cash';
 
     if (safePaidAmount > 0) {
-      const selectedWallet = wallets.find(w => w.id === finalWalletId);
+      const selectedWallet = walletsRef.current.find(w => w.id === finalWalletId);
       if (!selectedWallet) {
         showToast(language === 'bn' ? 'পেমেন্ট ওয়ালেট খুঁজে পাওয়া যায়নি!' : 'Payment wallet not found!', 'error');
         return null;
@@ -1829,10 +1917,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       walletName = selectedWallet.name;
     }
 
-    let billNum = customBillNumber?.trim() || generatePurchaseBillNumber(purchaseInvoices);
-    const duplicateBill = checkDuplicatePurchaseInvoice(billNum, purchaseInvoices);
+    let billNum = customBillNumber?.trim() || generatePurchaseBillNumber(purchaseInvoicesRef.current);
+    const duplicateBill = checkDuplicatePurchaseInvoice(billNum, purchaseInvoicesRef.current);
     if (duplicateBill) {
-      billNum = generatePurchaseBillNumber(purchaseInvoices);
+      billNum = generatePurchaseBillNumber(purchaseInvoicesRef.current);
       showToast(
         language === 'bn'
           ? `⚠️ পূর্বের বিল নং ডুপ্লিকেট থাকায় স্বয়ংক্রিয়ভাবে নতুন বিল নং (${billNum}) জেনারেট করা হয়েছে।`
@@ -1896,89 +1984,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: `${purDate} ${nowTime}`,
     };
 
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const boughtItems = finalItems.filter(i => i.productId === prod.id);
-        if (boughtItems.length === 0) return prod;
+    const nextProducts = productsRef.current.map(prod => {
+      const boughtItems = finalItems.filter(i => i.productId === prod.id);
+      if (boughtItems.length === 0) return prod;
 
-        let newStock = Number(prod.stock || 0);
-        let latestPurchasePrice = prod.purchasePrice;
-        let latestBatchNumber = prod.batchNumber;
-        let latestExpDate = prod.expDate;
-        const updatedBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
+      let newStock = Number(prod.stock || 0);
+      let latestPurchasePrice = prod.purchasePrice;
+      let latestBatchNumber = prod.batchNumber;
+      let latestExpDate = prod.expDate;
+      const updatedBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
 
-        for (const itemPurchased of boughtItems) {
-          const factor = getEffectiveConversionFactor(itemPurchased, prod);
-          const addedBaseQty = getBaseQuantity(itemPurchased, prod);
-          const basePurchasePrice =
-            Number(itemPurchased.purchasePrice || 0) > 0
-              ? computeNormalizedItemCost(Number(itemPurchased.purchasePrice), factor)
-              : prod.purchasePrice;
-          const baseSalesPrice = itemPurchased.salesPrice
-            ? computeNormalizedItemCost(Number(itemPurchased.salesPrice), factor)
-            : prod.salesPrice;
+      for (const itemPurchased of boughtItems) {
+        const factor = getEffectiveConversionFactor(itemPurchased, prod);
+        const addedBaseQty = getBaseQuantity(itemPurchased, prod);
+        const basePurchasePrice =
+          Number(itemPurchased.purchasePrice || 0) > 0
+            ? computeNormalizedItemCost(Number(itemPurchased.purchasePrice), factor)
+            : prod.purchasePrice;
+        const baseSalesPrice = itemPurchased.salesPrice
+          ? computeNormalizedItemCost(Number(itemPurchased.salesPrice), factor)
+          : prod.salesPrice;
 
-          newStock += addedBaseQty;
-          latestPurchasePrice = basePurchasePrice;
-          if (itemPurchased.batchNumber) latestBatchNumber = itemPurchased.batchNumber;
-          if (itemPurchased.expDate) latestExpDate = itemPurchased.expDate;
+        newStock += addedBaseQty;
+        latestPurchasePrice = basePurchasePrice;
+        if (itemPurchased.batchNumber) latestBatchNumber = itemPurchased.batchNumber;
+        if (itemPurchased.expDate) latestExpDate = itemPurchased.expDate;
 
-          updatedBatches.push({
-            id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            batchNumber: itemPurchased.batchNumber || `BN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-            purchaseInvoiceNo: billNum,
-            mfgDate: itemPurchased.mfgDate || purDate,
-            expDate: itemPurchased.expDate || '',
-            stock: addedBaseQty,
-            initialStock: addedBaseQty,
-            purchasePrice: basePurchasePrice,
-            salesPrice: baseSalesPrice,
-            supplierName: po.supplierName,
-            supplierId: po.supplierId,
-          });
-        }
+        updatedBatches.push({
+          id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          batchNumber: itemPurchased.batchNumber || `BN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+          purchaseInvoiceNo: billNum,
+          mfgDate: itemPurchased.mfgDate || purDate,
+          expDate: itemPurchased.expDate || '',
+          stock: addedBaseQty,
+          initialStock: addedBaseQty,
+          purchasePrice: basePurchasePrice,
+          salesPrice: baseSalesPrice,
+          supplierName: po.supplierName,
+          supplierId: po.supplierId,
+        });
+      }
 
-        return {
-          ...prod,
-          stock: newStock,
-          purchasePrice: latestPurchasePrice,
-          batchNumber: latestBatchNumber,
-          expDate: latestExpDate,
-          batches: updatedBatches,
-        };
-      })
-    );
+      return {
+        ...prod,
+        stock: newStock,
+        purchasePrice: latestPurchasePrice,
+        batchNumber: latestBatchNumber,
+        expDate: latestExpDate,
+        batches: updatedBatches,
+      };
+    });
+    setProducts(nextProducts);
 
+    let nextParties = partiesRef.current;
     if (po.supplierId && dueAmount > 0) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === po.supplierId) {
-            return {
-              ...p,
-              currentBalance: Number(p.currentBalance || 0) + dueAmount,
-            };
-          }
-          return p;
-        })
-      );
+      nextParties = partiesRef.current.map(p => {
+        if (p.id === po.supplierId) {
+          return {
+            ...p,
+            currentBalance: Number(p.currentBalance || 0) + dueAmount,
+          };
+        }
+        return p;
+      });
+      setParties(nextParties);
     }
 
+    let nextWallets = walletsRef.current;
     if (paidAmount > 0) {
-      setWallets(prevWallets =>
-        prevWallets.map(w => {
-          if (w.id === finalWalletId) {
-            return {
-              ...w,
-              balance: Math.max(0, Number((w.balance - paidAmount).toFixed(2))),
-            };
-          }
-          return w;
-        })
-      );
+      nextWallets = walletsRef.current.map(w => {
+        if (w.id === finalWalletId) {
+          return {
+            ...w,
+            balance: Math.max(0, Number((w.balance - paidAmount).toFixed(2))),
+          };
+        }
+        return w;
+      });
+      setWallets(nextWallets);
     }
-
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
 
     const dayBookEntry: DayBookEntry = {
       id: `db-${Date.now()}`,
@@ -2003,10 +2087,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       approvedBy: po.approvedBy,
       createdAt: `${purDate} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dayBookEntry, ...prev]);
+    const nextDayBook = [dayBookEntry, ...dayBookEntriesRef.current];
+    setDayBookEntries(nextDayBook);
 
-    setPurchaseOrders(prev => prev.map(p => p.id === poId ? { ...p, status: 'FULLY_RECEIVED' } : p));
-    setPurchaseInvoices(prev => [newPurchase, ...prev.filter(p => p.id !== newPurchase.id)]);
+    const nextPOs = purchaseOrdersRef.current.map(p => p.id === poId ? { ...p, status: 'FULLY_RECEIVED' as const } : p);
+    setPurchaseOrders(nextPOs);
+    const nextPurchases = [newPurchase, ...purchaseInvoicesRef.current.filter(p => p.id !== newPurchase.id)];
+    setPurchaseInvoices(nextPurchases);
 
     logActivity({
       actionType: 'STOCK_ADJUSTMENT',
@@ -2016,6 +2103,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: newPurchase.id,
       targetName: `Bill #${billNum}`,
     });
+
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        parties: nextParties,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        purchaseOrders: nextPOs,
+        purchaseInvoices: nextPurchases,
+        activityLogs: activityLogsRef.current,
+      },
+      ['products', 'parties', 'wallets', 'dayBookEntries', 'purchaseOrders', 'purchaseInvoices', 'activityLogs']
+    );
 
     showToast(language === 'bn' ? `ক্রয় আদেশ সফলভাবে ক্রয় বিলে রূপান্তর করা হয়েছে (${billNum})!` : `PO converted to Purchase Bill ${billNum} successfully!`, 'success');
     return newPurchase;
@@ -2036,7 +2136,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: logData.date || new Date().toISOString().split('T')[0],
       createdBy: logData.createdBy || creator,
     };
-    setExpiredReturnLogs(prev => [newLog, ...prev]);
+    const nextLogs = [newLog, ...expiredReturnLogsRef.current];
+    setExpiredReturnLogs(nextLogs);
+    commitAndSyncState({ expiredReturnLogs: nextLogs }, ['expiredReturnLogs']);
     showToast(
       logData.actionType === 'RETURN_SUPPLIER'
         ? (language === 'bn' ? 'মহাজনে ফেরত হিসাব রেকর্ড করা হয়েছে।' : 'Supplier return recorded.')
@@ -2048,9 +2150,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteExpiredReturnLog = (id: string) => {
-    const logItem = expiredReturnLogs.find(l => l.id === id);
-    setExpiredReturnLogs(prev => prev.filter(l => l.id !== id));
+    const logItem = expiredReturnLogsRef.current.find(l => l.id === id);
+    const nextLogs = expiredReturnLogsRef.current.filter(l => l.id !== id);
+    setExpiredReturnLogs(nextLogs);
     recordDeletedTombstones('expiredReturnLogs', [id]);
+    commitAndSyncState(
+      { expiredReturnLogs: nextLogs, deletedEntityIds: deletedEntityIdsRef.current },
+      ['expiredReturnLogs', 'deletedEntityIds']
+    );
     if (isAdminUser()) {
       archiveAdminDeletion([
         {
@@ -2332,7 +2439,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       browser: logData.browser || clientInfo.browser,
       os: logData.os || clientInfo.os,
     };
-    setActivityLogs(prev => [newLog, ...prev]);
+    const nextLogs = [newLog, ...activityLogsRef.current];
+    activityLogsRef.current = nextLogs;
+    setActivityLogs(nextLogs);
   };
 
   const logout = () => {
@@ -2804,7 +2913,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch {}
 
-    if (!options.skipServerPush && isLoggedInRef.current && companySettings.autoSyncEnabled !== false) {
+    if (!options.skipServerPush && isLoggedInRef.current && companySettingsRef.current.autoSyncEnabled !== false) {
       triggerServerPushRef.current?.(undefined, true, changedKeys, liveSnapshot);
     }
 
@@ -3678,8 +3787,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       clearTimeout(timeoutId);
 
+      if (!res.ok) {
+        let errText = `Server returned HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.message) errText = errJson.message;
+        } catch {}
+        if (!silent) {
+          setServerSyncStatus({ success: false, message: errText });
+        } else {
+          console.warn('Background server push HTTP error:', errText);
+        }
+        return false;
+      }
+
       const json = await res.json();
       if (json && json.success) {
+        if (json.db_synced === false) {
+          console.warn('MySQL SQL sync warning:', json.db_error || 'SQL statements failed on DB');
+        }
         const confirmedEpoch = Number(json.lastUpdatedEpoch) || pushTimestamp;
         lastServerUpdatedEpochRef.current = confirmedEpoch;
         try {
@@ -3701,11 +3827,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           localStorage.setItem('DOKANPRO_LAST_SYNC_TIME', now);
         } catch {}
         if (!silent) {
-          setServerSyncStatus({
-            success: true,
-            message: language === 'bn' ? 'সার্ভারে সমস্ত ডাটা সফলভাবে সিঙ্ক ও সেভ হয়েছে।' : 'All ERP data synced to server successfully.',
-            timestamp: now,
-          });
+          if (json.db_synced === false) {
+            setServerSyncStatus({
+              success: false,
+              message: language === 'bn'
+                ? `ডাটা সেভ হয়েছে কিন্তু MySQL-এ ত্রুটি হয়েছে: ${json.db_error || 'DB error'}`
+                : `Snapshot saved, but MySQL reported error: ${json.db_error || 'DB error'}`,
+              timestamp: now,
+            });
+          } else {
+            setServerSyncStatus({
+              success: true,
+              message: language === 'bn' ? 'সার্ভারে সমস্ত ডাটা সফলভাবে সিঙ্ক ও MySQL-এ সেভ হয়েছে।' : 'All ERP data synced and saved to MySQL/SQL successfully.',
+              timestamp: now,
+            });
+          }
         }
 
         // Broadcast to other open tabs on same device
@@ -4381,13 +4517,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem('DOKANPRO_ERP_API_ENDPOINT', trimmed);
     } catch {}
 
-    setCompanySettings(prev => ({
-      ...prev,
+    const nextSettings: CompanySettings = {
+      ...companySettingsRef.current,
       apiEndpoint: trimmed,
       autoSyncEnabled: autoSync,
       autoSyncIntervalSeconds: intervalSeconds,
-    }));
+    };
+    setCompanySettings(nextSettings);
     setSyncCountdown(intervalSeconds);
+
+    const liveSnap = commitAndSyncState(
+      { companySettings: nextSettings },
+      ['companySettings'],
+      { skipServerPush: true }
+    );
 
     showToast(
       language === 'bn'
@@ -4396,7 +4539,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'success'
     );
 
-    return await triggerServerPush(trimmed);
+    return await triggerServerPush(trimmed, false, ['companySettings'], liveSnap);
   };
 
   // Setup Multi-Device Real-Time WebSocket + Fallback Listeners
@@ -4633,7 +4776,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Instant background Auto-Push to Server, WebSocket peers & SQL file on entries/changes
   useEffect(() => {
     if (!isLoggedInRef.current) return; // NEVER auto-push stale local cache while on LoginScreen
-    if (companySettings.autoSyncEnabled === false) return;
+    if (companySettingsRef.current.autoSyncEnabled === false) return;
     if (isIncomingSyncRef.current) return; // STRICTLY IGNORE CHANGES FROM SERVER PULL / WS
 
     // Do not auto-push until initial server hydration completes OR explicit local edit happened
@@ -4968,30 +5111,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (cleanIds.length === 0) return;
 
     const idSet = new Set(cleanIds);
-    const targetProducts = products.filter(p => idSet.has(p.id));
+    const targetProducts = productsRef.current.filter(p => idSet.has(p.id));
     if (targetProducts.length === 0) return;
 
     const targetIds = targetProducts.map(p => p.id);
     const targetIdSet = new Set(targetIds);
 
-    setDeletedProductIds(prev => {
-      const updated = Array.from(new Set([...prev, ...targetIds]));
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const updatedDeletedProdIds = Array.from(new Set([...deletedProductIdsRef.current, ...targetIds]));
+    setDeletedProductIds(updatedDeletedProdIds);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(updatedDeletedProdIds));
+    } catch {}
     recordDeletedTombstones('products', targetIds);
 
-    setProducts(prev => prev.filter(p => !targetIdSet.has(p.id)));
-    setTimeout(() => {
-      triggerServerPush(undefined, true);
-    }, 100);
+    const nextProducts = productsRef.current.filter(p => !targetIdSet.has(p.id));
+    setProducts(nextProducts);
 
     const nowStr = formatDeletionTimestamp();
     const count = targetProducts.length;
 
     if (isAdminUser()) {
+      commitAndSyncState(
+        {
+          products: nextProducts,
+          deletedProductIds: updatedDeletedProdIds,
+          deletedEntityIds: deletedEntityIdsRef.current,
+        },
+        ['products', 'deletedProductIds', 'deletedEntityIds']
+      );
       archiveAdminDeletion(
         targetProducts.map(prod => ({
           entityType: 'PRODUCT',
@@ -5021,6 +5168,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: targetIds.join(','),
       targetName: `${count} Selected Products`,
     });
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        deletedProductIds: updatedDeletedProdIds,
+        deletedEntityIds: deletedEntityIdsRef.current,
+        activityLogs: activityLogsRef.current,
+      },
+      ['products', 'deletedProductIds', 'deletedEntityIds', 'activityLogs']
+    );
 
     showToast(
       language === 'bn'
@@ -5040,27 +5196,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
-    if (products.length === 0) {
+    if (productsRef.current.length === 0) {
       showToast(language === 'bn' ? 'কোনো পণ্য নেই।' : 'No products found.', 'info');
       return;
     }
-    const count = products.length;
-    const snapshotProducts = [...products];
+    const count = productsRef.current.length;
+    const snapshotProducts = [...productsRef.current];
     const allIds = snapshotProducts.map(p => p.id).filter(Boolean) as string[];
 
-    setDeletedProductIds(prev => {
-      const updated = Array.from(new Set([...prev, ...allIds]));
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const updatedDeletedProdIds = Array.from(new Set([...deletedProductIdsRef.current, ...allIds]));
+    setDeletedProductIds(updatedDeletedProdIds);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(updatedDeletedProdIds));
+    } catch {}
     recordDeletedTombstones('products', allIds);
 
     setProducts([]);
-    setTimeout(() => {
-      triggerServerPush(undefined, true);
-    }, 100);
+    commitAndSyncState(
+      {
+        products: [],
+        deletedProductIds: updatedDeletedProdIds,
+        deletedEntityIds: deletedEntityIdsRef.current,
+      },
+      ['products', 'deletedProductIds', 'deletedEntityIds']
+    );
 
     archiveAdminDeletion(
       snapshotProducts.map(prod => ({
@@ -5096,28 +5255,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       stock: clampNonNegative(b.stock, 4),
       initialStock: b.initialStock !== undefined ? clampNonNegative(b.initialStock, 4) : b.initialStock,
     }));
-    setProducts(prev =>
-      prev.map(p => {
-        if (p.id === productId) {
-          const totalStock = clampNonNegative(
-            safeBatches.reduce((sum, b) => sum + (Number(b.stock) || 0), 0),
-            4
-          );
-          const activeBatches = safeBatches.filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatches.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestExp = activeBatches[0]?.expDate || p.expDate || '';
-          const latestBatchNum = safeBatches[safeBatches.length - 1]?.batchNumber || p.batchNumber || '';
-          return {
-            ...p,
-            batches: safeBatches,
-            stock: totalStock,
-            expDate: earliestExp,
-            batchNumber: latestBatchNum,
-          };
-        }
-        return p;
-      })
-    );
+    const nextProducts = productsRef.current.map(p => {
+      if (p.id === productId) {
+        const totalStock = clampNonNegative(
+          safeBatches.reduce((sum, b) => sum + (Number(b.stock) || 0), 0),
+          4
+        );
+        const activeBatches = safeBatches.filter(b => Number(b.stock) > 0 && b.expDate);
+        activeBatches.sort((a, b) => a.expDate.localeCompare(b.expDate));
+        const earliestExp = activeBatches[0]?.expDate || p.expDate || '';
+        const latestBatchNum = safeBatches[safeBatches.length - 1]?.batchNumber || p.batchNumber || '';
+        return {
+          ...p,
+          batches: safeBatches,
+          stock: totalStock,
+          expDate: earliestExp,
+          batchNumber: latestBatchNum,
+        };
+      }
+      return p;
+    });
+    setProducts(nextProducts);
+    commitAndSyncState({ products: nextProducts }, ['products']);
     showToast(language === 'bn' ? 'ব্যাচ তথ্য সফলভাবে আপডেট করা হয়েছে।' : 'Product batches updated successfully.');
   };
 
@@ -5139,54 +5298,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       createdBy: currentUser?.id || 'usr-1',
     };
-    setProducts(prev =>
-      prev.map(p => {
-        if (p.id === productId) {
-          const existing = p.batches ? [...p.batches] : [];
-          existing.push(newBatch);
-          const totalStock = clampNonNegative(
-            existing.reduce((sum, b) => sum + (Number(b.stock) || 0), 0),
-            4
-          );
-          const activeBatches = existing.filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatches.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestExp = activeBatches[0]?.expDate || p.expDate || '';
-          return {
-            ...p,
-            batches: existing,
-            stock: totalStock,
-            expDate: earliestExp,
-            batchNumber: newBatch.batchNumber || p.batchNumber,
-          };
-        }
-        return p;
-      })
-    );
+    const nextProducts = productsRef.current.map(p => {
+      if (p.id === productId) {
+        const existing = p.batches ? [...p.batches] : [];
+        existing.push(newBatch);
+        const totalStock = clampNonNegative(
+          existing.reduce((sum, b) => sum + (Number(b.stock) || 0), 0),
+          4
+        );
+        const activeBatches = existing.filter(b => Number(b.stock) > 0 && b.expDate);
+        activeBatches.sort((a, b) => a.expDate.localeCompare(b.expDate));
+        const earliestExp = activeBatches[0]?.expDate || p.expDate || '';
+        return {
+          ...p,
+          batches: existing,
+          stock: totalStock,
+          expDate: earliestExp,
+          batchNumber: newBatch.batchNumber || p.batchNumber,
+        };
+      }
+      return p;
+    });
+    setProducts(nextProducts);
+    commitAndSyncState({ products: nextProducts }, ['products']);
     showToast(language === 'bn' ? 'নতুন ব্যাচ সফলভাবে যুক্ত করা হয়েছে।' : 'Batch added successfully.');
   };
 
   const deleteProductBatch = (productId: string, batchId: string) => {
-    const prod = products.find(p => p.id === productId);
+    const prod = productsRef.current.find(p => p.id === productId);
     const removedBatch = prod?.batches?.find(b => b.id === batchId);
 
-    setProducts(prev =>
-      prev.map(p => {
-        if (p.id === productId && p.batches) {
-          const remaining = p.batches.filter(b => b.id !== batchId);
-          const totalStock = remaining.reduce((sum, b) => sum + (Number(b.stock) || 0), 0);
-          const activeBatches = remaining.filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatches.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestExp = activeBatches[0]?.expDate || '';
-          return {
-            ...p,
-            batches: remaining,
-            stock: totalStock,
-            expDate: earliestExp,
-          };
-        }
-        return p;
-      })
-    );
+    const nextProducts = productsRef.current.map(p => {
+      if (p.id === productId && p.batches) {
+        const remaining = p.batches.filter(b => b.id !== batchId);
+        const totalStock = remaining.reduce((sum, b) => sum + (Number(b.stock) || 0), 0);
+        const activeBatches = remaining.filter(b => Number(b.stock) > 0 && b.expDate);
+        activeBatches.sort((a, b) => a.expDate.localeCompare(b.expDate));
+        const earliestExp = activeBatches[0]?.expDate || '';
+        return {
+          ...p,
+          batches: remaining,
+          stock: totalStock,
+          expDate: earliestExp,
+        };
+      }
+      return p;
+    });
+    setProducts(nextProducts);
+    commitAndSyncState({ products: nextProducts }, ['products']);
     if (isAdminUser() && removedBatch) {
       archiveAdminDeletion([
         {
@@ -5216,32 +5375,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `cat-${Date.now()}`,
       createdBy: currentUser?.id || 'usr-1',
     };
-    setCategories(prev => [...prev, newCategory]);
+    const nextCats = [...categoriesRef.current, newCategory];
+    setCategories(nextCats);
+    commitAndSyncState({ categories: nextCats }, ['categories']);
     showToast(language === 'bn' ? 'ক্যাটাগরি তৈরি করা হয়েছে।' : 'Category created.');
   };
 
   const updateCategory = (id: string, updates: Partial<Category>) => {
-    const existingCat = categories.find(c => c.id === id);
-    setCategories(prev => prev.map(c => (c.id === id ? { ...c, ...updates } : c)));
+    const existingCat = categoriesRef.current.find(c => c.id === id);
+    const nextCats = categoriesRef.current.map(c => (c.id === id ? { ...c, ...updates } : c));
+    setCategories(nextCats);
+    let nextProducts = productsRef.current;
+    let productsChanged = false;
     if (updates.name && updates.name.trim()) {
       const nextName = updates.name.trim();
       const oldNameLower = existingCat?.name?.trim().toLowerCase();
-      setProducts(prev =>
-        prev.map(p => {
-          if (p.categoryId === id || (oldNameLower && p.categoryName?.trim().toLowerCase() === oldNameLower)) {
-            return { ...p, categoryId: id, categoryName: nextName };
-          }
-          return p;
-        })
-      );
+      nextProducts = productsRef.current.map(p => {
+        if (p.categoryId === id || (oldNameLower && p.categoryName?.trim().toLowerCase() === oldNameLower)) {
+          productsChanged = true;
+          return { ...p, categoryId: id, categoryName: nextName };
+        }
+        return p;
+      });
+      if (productsChanged) {
+        setProducts(nextProducts);
+      }
     }
+    commitAndSyncState(
+      { categories: nextCats, ...(productsChanged ? { products: nextProducts } : {}) },
+      productsChanged ? ['categories', 'products'] : ['categories']
+    );
     showToast(language === 'bn' ? 'ক্যাটাগরি আপডেট হয়েছে।' : 'Category updated.');
   };
 
   const deleteCategory = (id: string) => {
-    const cat = categories.find(c => c.id === id);
-    setCategories(prev => prev.filter(c => c.id !== id));
+    const cat = categoriesRef.current.find(c => c.id === id);
+    const nextCats = categoriesRef.current.filter(c => c.id !== id);
+    setCategories(nextCats);
     recordDeletedTombstones('categories', [id]);
+    commitAndSyncState(
+      { categories: nextCats, deletedEntityIds: deletedEntityIdsRef.current },
+      ['categories', 'deletedEntityIds']
+    );
     if (isAdminUser()) {
       archiveAdminDeletion([
         {
@@ -5272,13 +5447,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const isExcelScientificNotation = (val?: string) =>
       /^\d+(\.\d+)?e[+-]?\d+$/i.test((val || '').trim());
 
+    const currentProducts = productsRef.current;
+    const currentCategories = categoriesRef.current;
+
     const existingBarcodes = new Set(
-      products
+      currentProducts
         .map(p => p.barcode?.trim().toLowerCase())
         .filter((v): v is string => Boolean(v) && !isPlaceholderCode(v) && !isExcelScientificNotation(v))
     );
     const existingSkus = new Set(
-      products
+      currentProducts
         .map(p => p.sku?.trim().toLowerCase())
         .filter((v): v is string => Boolean(v) && !isPlaceholderCode(v))
     );
@@ -5287,7 +5465,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let skipped = 0;
 
     const catMapByName = new Map<string, Category>();
-    categories.forEach(c => {
+    currentCategories.forEach(c => {
       if (c.name && c.name.trim()) {
         catMapByName.set(c.name.trim().toLowerCase(), c);
       }
@@ -5332,7 +5510,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resolvedCatId = existingCat.id;
         resolvedCatName = existingCat.name;
       } else if (p.categoryId) {
-        const byId = categories.find(c => c.id === p.categoryId);
+        const byId = currentCategories.find(c => c.id === p.categoryId);
         if (byId) {
           resolvedCatId = byId.id;
           resolvedCatName = byId.name;
@@ -5358,26 +5536,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     });
 
+    let nextCategories = currentCategories;
     if (newCategoriesToAdd.length > 0) {
-      setCategories(prev => [...prev, ...newCategoriesToAdd]);
+      nextCategories = [...currentCategories, ...newCategoriesToAdd];
+      setCategories(nextCategories);
     }
     if (created.length > 0) {
       const clearKeys = created.flatMap(p => [p.id, p.sku, p.name]).filter(Boolean) as string[];
       const clearSet = new Set(clearKeys);
-      setDeletedProductIds(prev => {
-        const filtered = prev.filter(item => !clearSet.has(String(item)));
-        if (filtered.length !== prev.length) {
-          try {
-            localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(filtered));
-          } catch {}
-        }
-        return filtered;
-      });
+      const nextDeletedProdIds = deletedProductIdsRef.current.filter(item => !clearSet.has(String(item)));
+      if (nextDeletedProdIds.length !== deletedProductIdsRef.current.length) {
+        setDeletedProductIds(nextDeletedProdIds);
+        try {
+          localStorage.setItem('DOKANPRO_DELETED_PRODUCT_IDS', JSON.stringify(nextDeletedProdIds));
+        } catch {}
+      }
       removeDeletedTombstones('products', clearKeys);
-      setProducts(prev => [...created, ...prev]);
-      setTimeout(() => {
-        triggerServerPush(undefined, true);
-      }, 150);
+      const nextProductsList = [...created, ...currentProducts];
+      setProducts(nextProductsList);
+      commitAndSyncState(
+        {
+          ...(newCategoriesToAdd.length > 0 ? { categories: nextCategories } : {}),
+          products: nextProductsList,
+          deletedProductIds: nextDeletedProdIds,
+          deletedEntityIds: deletedEntityIdsRef.current,
+        },
+        [
+          ...(newCategoriesToAdd.length > 0 ? ['categories'] : []),
+          'products',
+          'deletedProductIds',
+          'deletedEntityIds',
+        ]
+      );
+    } else if (newCategoriesToAdd.length > 0) {
+      commitAndSyncState({ categories: nextCategories }, ['categories']);
     }
     showToast(
       language === 'bn'
@@ -5556,7 +5748,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // SMS Service & Notifications
   // -------------------------------------------------------------
   const updateSmsConfig = (updates: Partial<SmsConfig>) => {
-    setSmsConfig(prev => ({ ...prev, ...updates }));
+    const nextConfig = { ...smsConfigRef.current, ...updates };
+    setSmsConfig(nextConfig);
+    commitAndSyncState({ smsConfig: nextConfig }, ['smsConfig']);
     showToast(language === 'bn' ? 'SMS গেটওয়ে সেটিংস সংরক্ষিত হয়েছে।' : 'SMS Gateway settings updated.');
   };
 
@@ -5566,13 +5760,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     message: string,
     type: SmsLog['type'] = 'TEST'
   ): Promise<boolean> => {
-    const res = await sendSmsViaGateway(smsConfig, {
+    const res = await sendSmsViaGateway(smsConfigRef.current, {
       recipientPhone,
       recipientName,
       message,
       type,
     });
-    setSmsLogs(prev => [res.log, ...prev]);
+    const nextLogs = [res.log, ...smsLogsRef.current];
+    setSmsLogs(nextLogs);
+    commitAndSyncState({ smsLogs: nextLogs }, ['smsLogs']);
     if (res.success) {
       showToast(
         language === 'bn' ? `SMS সফলভাবে পাঠানো হয়েছে (${recipientPhone})!` : `SMS sent successfully to ${recipientPhone}!`,
@@ -5591,24 +5787,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!invoice.customerPhone || invoice.customerId === 'walk-in') {
       return false;
     }
+    const cfg = smsConfigRef.current;
+    const settings = companySettingsRef.current;
     const variables = {
       customer_name: invoice.customerName || 'Customer',
       invoice_no: invoice.invoiceNumber,
       total_amount: invoice.grandTotal.toLocaleString(),
       paid_amount: invoice.paidAmount.toLocaleString(),
       due_amount: invoice.dueAmount.toLocaleString(),
-      store_name: companySettings.name || 'DokanPro Store',
-      store_phone: companySettings.phone || '',
+      store_name: settings.name || 'DokanPro Store',
+      store_phone: settings.phone || '',
       date: invoice.date,
     };
-    const message = formatSmsTemplate(smsConfig.saleTemplate || DEFAULT_SMS_CONFIG.saleTemplate, variables);
-    const res = await sendSmsViaGateway(smsConfig, {
+    const message = formatSmsTemplate(cfg.saleTemplate || DEFAULT_SMS_CONFIG.saleTemplate, variables);
+    const res = await sendSmsViaGateway(cfg, {
       recipientPhone: invoice.customerPhone,
       recipientName: invoice.customerName || 'Customer',
       message,
       type: 'SALE',
     });
-    setSmsLogs(prev => [res.log, ...prev]);
+    const nextLogs = [res.log, ...smsLogsRef.current];
+    setSmsLogs(nextLogs);
+    commitAndSyncState({ smsLogs: nextLogs }, ['smsLogs']);
     return res.success;
   };
 
@@ -5621,23 +5821,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!party.phone) {
       return false;
     }
+    const cfg = smsConfigRef.current;
+    const settings = companySettingsRef.current;
     const variables = {
       customer_name: party.name || 'Customer',
       paid_amount: amount.toLocaleString(),
       remaining_due: remainingDue.toLocaleString(),
       receipt_no: voucherNo,
-      store_name: companySettings.name || 'DokanPro Store',
-      store_phone: companySettings.phone || '',
+      store_name: settings.name || 'DokanPro Store',
+      store_phone: settings.phone || '',
       date: new Date().toISOString().split('T')[0],
     };
-    const message = formatSmsTemplate(smsConfig.paymentInTemplate || DEFAULT_SMS_CONFIG.paymentInTemplate, variables);
-    const res = await sendSmsViaGateway(smsConfig, {
+    const message = formatSmsTemplate(cfg.paymentInTemplate || DEFAULT_SMS_CONFIG.paymentInTemplate, variables);
+    const res = await sendSmsViaGateway(cfg, {
       recipientPhone: party.phone,
       recipientName: party.name || 'Customer',
       message,
       type: 'PAYMENT_IN',
     });
-    setSmsLogs(prev => [res.log, ...prev]);
+    const nextLogs = [res.log, ...smsLogsRef.current];
+    setSmsLogs(nextLogs);
+    commitAndSyncState({ smsLogs: nextLogs }, ['smsLogs']);
     return res.success;
   };
 
@@ -5649,25 +5853,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return false;
     }
+    const cfg = smsConfigRef.current;
+    const settings = companySettingsRef.current;
     const dueVal = customDueAmount !== undefined 
       ? customDueAmount 
-      : getCustomerTotalDue(party, installmentSchemes);
+      : getCustomerTotalDue(party, installmentSchemesRef.current);
 
     const variables = {
       customer_name: party.name || 'Customer',
       current_due: dueVal.toLocaleString(),
-      store_name: companySettings.name || 'DokanPro Store',
-      store_phone: companySettings.phone || '',
+      store_name: settings.name || 'DokanPro Store',
+      store_phone: settings.phone || '',
       date: new Date().toISOString().split('T')[0],
     };
-    const message = formatSmsTemplate(smsConfig.dueReminderTemplate || DEFAULT_SMS_CONFIG.dueReminderTemplate, variables);
-    const res = await sendSmsViaGateway(smsConfig, {
+    const message = formatSmsTemplate(cfg.dueReminderTemplate || DEFAULT_SMS_CONFIG.dueReminderTemplate, variables);
+    const res = await sendSmsViaGateway(cfg, {
       recipientPhone: party.phone,
       recipientName: party.name || 'Customer',
       message,
       type: 'DUE_REMINDER',
     });
-    setSmsLogs(prev => [res.log, ...prev]);
+    const nextLogs = [res.log, ...smsLogsRef.current];
+    setSmsLogs(nextLogs);
+    commitAndSyncState({ smsLogs: nextLogs }, ['smsLogs']);
     if (res.success) {
       showToast(
         language === 'bn' ? `✅ ${party.name} (${party.phone})-এ ৳${dueVal.toLocaleString()} টাকার বকেয়া তাগাদা SMS পাঠানো হয়েছে!` : `Due reminder SMS sent to ${party.name}!`,
@@ -5686,6 +5894,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
+    const cfg = smsConfigRef.current;
+    const settings = companySettingsRef.current;
     const variables = {
       customer_name: claim.customerName || 'Customer',
       ticket_no: claim.claimTicketNo,
@@ -5693,22 +5903,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       serial_no: claim.serialNumber || 'N/A',
       status: claim.status,
       note: customNote || claim.technicianNotes || '',
-      store_name: companySettings.name || 'DokanPro Store',
-      store_phone: companySettings.phone || '',
+      store_name: settings.name || 'DokanPro Store',
+      store_phone: settings.phone || '',
       date: new Date().toISOString().split('T')[0],
     };
 
-    const template = smsConfig.warrantyResolvedTemplate || DEFAULT_SMS_CONFIG.warrantyResolvedTemplate;
+    const template = cfg.warrantyResolvedTemplate || DEFAULT_SMS_CONFIG.warrantyResolvedTemplate;
     const message = formatSmsTemplate(template, variables);
 
-    const res = await sendSmsViaGateway(smsConfig, {
+    const res = await sendSmsViaGateway(cfg, {
       recipientPhone: claim.customerPhone,
       recipientName: claim.customerName || 'Customer',
       message,
       type: 'WARRANTY',
     });
 
-    setSmsLogs(prev => [res.log, ...prev]);
+    const nextLogs = [res.log, ...smsLogsRef.current];
+    setSmsLogs(nextLogs);
+    commitAndSyncState({ smsLogs: nextLogs }, ['smsLogs']);
 
     if (res.success) {
       showToast(
@@ -5728,9 +5940,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteSmsLog = (id: string) => {
-    const targetLog = smsLogs.find(l => l.id === id);
-    setSmsLogs(prev => prev.filter(l => l.id !== id));
+    const targetLog = smsLogsRef.current.find(l => l.id === id);
+    const nextLogs = smsLogsRef.current.filter(l => l.id !== id);
+    setSmsLogs(nextLogs);
     recordDeletedTombstones('smsLogs', [id]);
+    commitAndSyncState(
+      { smsLogs: nextLogs, deletedEntityIds: deletedEntityIdsRef.current },
+      ['smsLogs', 'deletedEntityIds']
+    );
     if (isAdminUser()) {
       archiveAdminDeletion([
         {
@@ -5754,9 +5971,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const clearSmsLogs = () => {
-    const snapshotLogs = [...smsLogs];
+    const snapshotLogs = [...smsLogsRef.current];
     setSmsLogs([]);
     recordDeletedTombstones('smsLogs', snapshotLogs.map(l => l.id));
+    commitAndSyncState(
+      { smsLogs: [], deletedEntityIds: deletedEntityIdsRef.current },
+      ['smsLogs', 'deletedEntityIds']
+    );
     if (isAdminUser() && snapshotLogs.length > 0) {
       archiveAdminDeletion(
         snapshotLogs.map(logItem => ({
@@ -6245,14 +6466,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date?: string;
     }
   ): SaleInvoice | null => {
-    const oldInv = saleInvoices.find(i => i.id === invoiceId);
+    const currentSales = saleInvoicesRef.current;
+    const currentProducts = productsRef.current;
+    const currentParties = partiesRef.current;
+    const currentWallets = walletsRef.current;
+    const currentDayBook = dayBookEntriesRef.current;
+    const currentSaleReturns = saleReturnsRef.current;
+    const currentSchemes = installmentSchemesRef.current;
+    const currentWarrantyClaims = warrantyClaimsRef.current;
+    const currentWarrantyRecords = warrantyRecordsRef.current;
+
+    const oldInv = currentSales.find(i => i.id === invoiceId);
     if (!oldInv) {
       showToast(language === 'bn' ? 'চালানটি খুঁজে পাওয়া যায়নি!' : 'Invoice not found!', 'error');
       return null;
     }
 
     const rawInvNum = data.invoiceNumber?.trim() || oldInv.invoiceNumber;
-    const otherInvoices = saleInvoices.filter(i => i.id !== invoiceId);
+    const otherInvoices = currentSales.filter(i => i.id !== invoiceId);
     const duplicateInv = checkDuplicateSaleInvoice(rawInvNum, otherInvoices);
     if (duplicateInv) {
       showToast(
@@ -6269,7 +6500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const restoredBatchesByProduct = new Map<string, ProductBatch[]>();
     const oldBatchQtyMap = new Map<string, number>();
 
-    for (const prod of products) {
+    for (const prod of currentProducts) {
       const oldSoldItems = oldInv.items.filter(i => i.productId === prod.id);
       const clonedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : [];
       let virtualStock = Number(prod.stock || 0);
@@ -6309,7 +6540,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const requestedByBatch = new Map<string, number>();
 
     for (const item of data.items) {
-      const prod = products.find(p => p.id === item.productId);
+      const prod = currentProducts.find(p => p.id === item.productId);
       if (!prod) {
         showToast(language === 'bn' ? 'পণ্য পাওয়া যায়নি!' : 'Product not found!', 'error');
         return null;
@@ -6404,7 +6635,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : Math.max(0, Number(data.dueAmount ?? Math.max(0, Number(data.grandTotal || 0) - effectivePaidAmount)));
     const effectivePaymentMethod: PaymentMethod =
       effectivePaidAmount <= 0 && effectiveDueAmount > 0 ? 'DUE' : data.paymentMethod;
-    const effectiveWalletId = effectivePaidAmount > 0 ? (data.walletId || wallets[0]?.id || 'w-cash') : 'due';
+    const effectiveWalletId = effectivePaidAmount > 0 ? (data.walletId || currentWallets[0]?.id || 'w-cash') : 'due';
 
     // Net Customer Credit Limit Validation (subtracting oldInv due if same customer)
     if (
@@ -6414,7 +6645,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       effectivePaymentMethod !== 'INSTALLMENT' &&
       !data.isInstallmentSale
     ) {
-      const customer = parties.find(p => p.id === data.customerId);
+      const customer = currentParties.find(p => p.id === data.customerId);
       if (customer) {
         const oldDueForSameCustomer =
           oldInv.customerId === data.customerId &&
@@ -6425,7 +6656,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : 0;
         const netAddedDue = Number((effectiveDueAmount - oldDueForSameCustomer).toFixed(2));
         if (netAddedDue > 0) {
-          const creditCheck = checkCustomerCreditLimit(customer, netAddedDue, installmentSchemes);
+          const creditCheck = checkCustomerCreditLimit(customer, netAddedDue, currentSchemes);
           if (!creditCheck.isAllowed) {
             showToast(
               language === 'bn'
@@ -6441,7 +6672,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const invDate = data.date || oldInv.date || new Date().toISOString().split('T')[0];
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
-    const selectedWallet = effectivePaidAmount > 0 ? wallets.find(w => w.id === effectiveWalletId) : undefined;
+    const selectedWallet = effectivePaidAmount > 0 ? currentWallets.find(w => w.id === effectiveWalletId) : undefined;
 
     let status: 'PAID' | 'PARTIAL' | 'DUE' = 'PAID';
     if (effectiveDueAmount > 0 && effectivePaidAmount > 0) {
@@ -6493,87 +6724,84 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       installmentPlanId: data.installmentPlanId ?? oldInv.installmentPlanId,
     };
 
-    // 1. Reconcile product stock & batches in a single atomic pass (revert oldInv, then deduct updated data.items)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const oldSoldItems = oldInv.items.filter(i => i.productId === prod.id);
-        const newSoldItems = data.items.filter(i => i.productId === prod.id);
-        if (oldSoldItems.length === 0 && newSoldItems.length === 0) return prod;
+    // 1. Reconcile product stock & batches synchronously
+    const nextProducts = currentProducts.map(prod => {
+      const oldSoldItems = oldInv.items.filter(i => i.productId === prod.id);
+      const newSoldItems = data.items.filter(i => i.productId === prod.id);
+      if (oldSoldItems.length === 0 && newSoldItems.length === 0) return prod;
 
-        const updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : [];
-        let newStock = Number(prod.stock || 0);
+      const updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : [];
+      let newStock = Number(prod.stock || 0);
 
-        // Step A: Restore old invoice quantities
-        for (const oldItem of oldSoldItems) {
-          const oldBaseQty = getBaseQuantity(oldItem, prod);
-          newStock = Number((newStock + oldBaseQty).toFixed(4));
-          if (updatedBatches.length > 0) {
-            let targetIdx = -1;
-            if (oldItem.batchId) {
-              targetIdx = updatedBatches.findIndex(b => b.id === oldItem.batchId);
-            } else if (oldItem.batchNumber) {
-              targetIdx = updatedBatches.findIndex(
-                b => b.batchNumber.trim().toLowerCase() === oldItem.batchNumber!.trim().toLowerCase()
-              );
+      for (const oldItem of oldSoldItems) {
+        const oldBaseQty = getBaseQuantity(oldItem, prod);
+        newStock = Number((newStock + oldBaseQty).toFixed(4));
+        if (updatedBatches.length > 0) {
+          let targetIdx = -1;
+          if (oldItem.batchId) {
+            targetIdx = updatedBatches.findIndex(b => b.id === oldItem.batchId);
+          } else if (oldItem.batchNumber) {
+            targetIdx = updatedBatches.findIndex(
+              b => b.batchNumber.trim().toLowerCase() === oldItem.batchNumber!.trim().toLowerCase()
+            );
+          }
+          if (targetIdx < 0) targetIdx = updatedBatches.findIndex(b => !isExpiredDate(b.expDate));
+          if (targetIdx < 0) targetIdx = 0;
+          if (targetIdx >= 0) {
+            updatedBatches[targetIdx].stock = Number((updatedBatches[targetIdx].stock + oldBaseQty).toFixed(4));
+          }
+        }
+      }
+
+      for (const itemSold of newSoldItems) {
+        const soldBaseQty = getBaseQuantity(itemSold, prod);
+        if (updatedBatches.length > 0) {
+          let remQtyToDeduct = soldBaseQty;
+          if (itemSold.batchId) {
+            const bIdx = updatedBatches.findIndex(b => b.id === itemSold.batchId);
+            if (bIdx >= 0) {
+              const deduct = Math.min(updatedBatches[bIdx].stock, remQtyToDeduct);
+              updatedBatches[bIdx].stock = Math.max(0, Number((updatedBatches[bIdx].stock - deduct).toFixed(4)));
+              remQtyToDeduct = Number((remQtyToDeduct - deduct).toFixed(4));
             }
-            if (targetIdx < 0) targetIdx = updatedBatches.findIndex(b => !isExpiredDate(b.expDate));
-            if (targetIdx < 0) targetIdx = 0;
-            if (targetIdx >= 0) {
-              updatedBatches[targetIdx].stock = Number((updatedBatches[targetIdx].stock + oldBaseQty).toFixed(4));
+          }
+          if (remQtyToDeduct > 1e-6) {
+            const validBatchIndices = updatedBatches
+              .map((b, idx) => ({ b, idx }))
+              .filter(x => x.b.stock > 0 && !isExpiredDate(x.b.expDate))
+              .sort((a, b) => {
+                if (a.b.expDate && b.b.expDate) return a.b.expDate.localeCompare(b.b.expDate);
+                if (a.b.expDate) return -1;
+                if (b.b.expDate) return 1;
+                return (a.b.purchaseDate || '').localeCompare(b.b.purchaseDate || '');
+              });
+            for (const batchItem of validBatchIndices) {
+              if (remQtyToDeduct <= 1e-6) break;
+              const available = updatedBatches[batchItem.idx].stock;
+              const take = Math.min(available, remQtyToDeduct);
+              updatedBatches[batchItem.idx].stock = Math.max(0, Number((available - take).toFixed(4)));
+              remQtyToDeduct = Number((remQtyToDeduct - take).toFixed(4));
             }
           }
         }
+        newStock = Math.max(0, Number((newStock - soldBaseQty).toFixed(4)));
+      }
 
-        // Step B: Deduct updated invoice quantities
-        for (const itemSold of newSoldItems) {
-          const soldBaseQty = getBaseQuantity(itemSold, prod);
-          if (updatedBatches.length > 0) {
-            let remQtyToDeduct = soldBaseQty;
-            if (itemSold.batchId) {
-              const bIdx = updatedBatches.findIndex(b => b.id === itemSold.batchId);
-              if (bIdx >= 0) {
-                const deduct = Math.min(updatedBatches[bIdx].stock, remQtyToDeduct);
-                updatedBatches[bIdx].stock = Math.max(0, Number((updatedBatches[bIdx].stock - deduct).toFixed(4)));
-                remQtyToDeduct = Number((remQtyToDeduct - deduct).toFixed(4));
-              }
-            }
-            if (remQtyToDeduct > 1e-6) {
-              const validBatchIndices = updatedBatches
-                .map((b, idx) => ({ b, idx }))
-                .filter(x => x.b.stock > 0 && !isExpiredDate(x.b.expDate))
-                .sort((a, b) => {
-                  if (a.b.expDate && b.b.expDate) return a.b.expDate.localeCompare(b.b.expDate);
-                  if (a.b.expDate) return -1;
-                  if (b.b.expDate) return 1;
-                  return (a.b.purchaseDate || '').localeCompare(b.b.purchaseDate || '');
-                });
-              for (const batchItem of validBatchIndices) {
-                if (remQtyToDeduct <= 1e-6) break;
-                const available = updatedBatches[batchItem.idx].stock;
-                const take = Math.min(available, remQtyToDeduct);
-                updatedBatches[batchItem.idx].stock = Math.max(0, Number((available - take).toFixed(4)));
-                remQtyToDeduct = Number((remQtyToDeduct - take).toFixed(4));
-              }
-            }
-          }
-          newStock = Math.max(0, Number((newStock - soldBaseQty).toFixed(4)));
-        }
+      const activeValidBatches = updatedBatches.filter(b => Number(b.stock) > 0 && !isExpiredDate(b.expDate));
+      activeValidBatches.sort((a, b) => (a.expDate || '').localeCompare(b.expDate || ''));
+      const earliestActiveExp =
+        activeValidBatches[0]?.expDate || (prod.batches && prod.batches.length > 0 ? '' : prod.expDate) || '';
 
-        const activeValidBatches = updatedBatches.filter(b => Number(b.stock) > 0 && !isExpiredDate(b.expDate));
-        activeValidBatches.sort((a, b) => (a.expDate || '').localeCompare(b.expDate || ''));
-        const earliestActiveExp =
-          activeValidBatches[0]?.expDate || (prod.batches && prod.batches.length > 0 ? '' : prod.expDate) || '';
+      return {
+        ...prod,
+        stock: newStock,
+        batches: updatedBatches.length > 0 ? updatedBatches : undefined,
+        expDate: earliestActiveExp,
+      };
+    });
+    setProducts(nextProducts);
 
-        return {
-          ...prod,
-          stock: newStock,
-          batches: updatedBatches.length > 0 ? updatedBatches : undefined,
-          expDate: earliestActiveExp,
-        };
-      })
-    );
-
-    // 2. Reconcile Customer Due Balance in a single pass
+    // 2. Reconcile Customer Due Balance
     const oldAffectsParty =
       Boolean(oldInv.customerId) &&
       oldInv.customerId !== 'walk-in' &&
@@ -6587,22 +6815,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       effectivePaymentMethod !== 'INSTALLMENT' &&
       !data.isInstallmentSale;
 
+    let nextParties = currentParties;
     if (oldAffectsParty || newAffectsParty) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          let bal = p.currentBalance;
-          if (oldAffectsParty && p.id === oldInv.customerId) {
-            bal = Math.max(0, Number((bal - oldInv.dueAmount).toFixed(2)));
-          }
-          if (newAffectsParty && p.id === data.customerId) {
-            bal = Number((bal + effectiveDueAmount).toFixed(2));
-          }
-          return bal !== p.currentBalance ? { ...p, currentBalance: bal } : p;
-        })
-      );
+      nextParties = currentParties.map(p => {
+        let bal = p.currentBalance;
+        if (oldAffectsParty && p.id === oldInv.customerId) {
+          bal = Math.max(0, Number((bal - oldInv.dueAmount).toFixed(2)));
+        }
+        if (newAffectsParty && p.id === data.customerId) {
+          bal = Number((bal + effectiveDueAmount).toFixed(2));
+        }
+        return bal !== p.currentBalance ? { ...p, currentBalance: bal } : p;
+      });
+      setParties(nextParties);
     }
 
-    // 3. Reconcile Wallet Balance in a single pass
+    // 3. Reconcile Wallet Balance
     const oldAffectsWallet =
       oldInv.paidAmount > 0 &&
       oldInv.paymentMethod !== 'DUE' &&
@@ -6611,23 +6839,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       oldInv.walletId !== 'credit';
     const newAffectsWallet = effectivePaidAmount > 0 && !isPureCreditSale && Boolean(selectedWallet);
 
+    let nextWallets = currentWallets;
     if (oldAffectsWallet || newAffectsWallet) {
-      setWallets(prevWallets =>
-        prevWallets.map(w => {
-          let bal = w.balance;
-          if (oldAffectsWallet && w.id === oldInv.walletId) {
-            bal = Math.max(0, Number((bal - oldInv.paidAmount).toFixed(2)));
-          }
-          if (newAffectsWallet && selectedWallet && w.id === selectedWallet.id) {
-            bal = Number((bal + effectivePaidAmount).toFixed(2));
-          }
-          return bal !== w.balance ? { ...w, balance: bal } : w;
-        })
-      );
+      nextWallets = currentWallets.map(w => {
+        let bal = w.balance;
+        if (oldAffectsWallet && w.id === oldInv.walletId) {
+          bal = Math.max(0, Number((bal - oldInv.paidAmount).toFixed(2)));
+        }
+        if (newAffectsWallet && selectedWallet && w.id === selectedWallet.id) {
+          bal = Number((bal + effectivePaidAmount).toFixed(2));
+        }
+        return bal !== w.balance ? { ...w, balance: bal } : w;
+      });
+      setWallets(nextWallets);
     }
-
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
 
     // 4. Update linked DayBook Entry IN-PLACE & collapse any duplicate entries for this sale invoice
     const updatedDayBookRemarks = data.notes
@@ -6645,96 +6870,95 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         d.voucherNo === rawInvNum ||
         d.referenceNo === rawInvNum);
 
-    const matchingSaleDbEntries = dayBookEntries.filter(isSaleDayBookMatch);
+    const matchingSaleDbEntries = currentDayBook.filter(isSaleDayBookMatch);
     const extraSaleDbIds = matchingSaleDbEntries.slice(1).map(d => d.id);
     if (extraSaleDbIds.length > 0) {
       recordDeletedTombstones('dayBookEntries', extraSaleDbIds);
     }
 
-    setDayBookEntries(prev => {
-      const firstMatchIdx = prev.findIndex(isSaleDayBookMatch);
-      if (firstMatchIdx >= 0) {
-        const primaryId = prev[firstMatchIdx].id;
-        return prev
-          .filter(d => !isSaleDayBookMatch(d) || d.id === primaryId)
-          .map(d =>
-            d.id === primaryId
-              ? {
-                  ...d,
-                  referenceId: invoiceId,
-                  voucherNo: rawInvNum,
-                  referenceNo: rawInvNum,
-                  date: invDate,
-                  partyId: data.customerId,
-                  partyName: data.customerName,
-                  amount: effectivePaidAmount,
-                  walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'due',
-                  walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
-                  remarks: updatedDayBookRemarks,
-                }
-              : d
-          );
-      }
-      return [
-        {
-          id: `db-${Date.now()}`,
-          voucherNo: rawInvNum,
-          date: invDate,
-          type: 'SALE',
-          flow: 'IN',
-          partyId: data.customerId,
-          partyName: data.customerName,
-          partyType: 'CUSTOMER',
-          amount: effectivePaidAmount,
-          walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'due',
-          walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
-          referenceId: invoiceId,
-          referenceNo: rawInvNum,
-          remarks: updatedDayBookRemarks,
-          createdBy: currentUser?.id || 'usr-1',
-          createdAt: `${invDate} ${nowTime}`,
-        },
-        ...prev,
-      ];
-    });
+    const firstMatchIdx = currentDayBook.findIndex(isSaleDayBookMatch);
+    const nextDayBook =
+      firstMatchIdx >= 0
+        ? currentDayBook
+            .filter(d => !isSaleDayBookMatch(d) || d.id === currentDayBook[firstMatchIdx].id)
+            .map(d =>
+              d.id === currentDayBook[firstMatchIdx].id
+                ? {
+                    ...d,
+                    referenceId: invoiceId,
+                    voucherNo: rawInvNum,
+                    referenceNo: rawInvNum,
+                    date: invDate,
+                    partyId: data.customerId,
+                    partyName: data.customerName,
+                    amount: effectivePaidAmount,
+                    walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'due',
+                    walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
+                    remarks: updatedDayBookRemarks,
+                  }
+                : d
+            )
+        : [
+            {
+              id: `db-${Date.now()}`,
+              voucherNo: rawInvNum,
+              date: invDate,
+              type: 'SALE' as const,
+              flow: 'IN' as const,
+              partyId: data.customerId,
+              partyName: data.customerName,
+              partyType: 'CUSTOMER' as const,
+              amount: effectivePaidAmount,
+              walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'due',
+              walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
+              referenceId: invoiceId,
+              referenceNo: rawInvNum,
+              remarks: updatedDayBookRemarks,
+              createdBy: currentUser?.id || 'usr-1',
+              createdAt: `${invDate} ${nowTime}`,
+            },
+            ...currentDayBook,
+          ];
+    setDayBookEntries(nextDayBook);
 
-    // 5. Update SaleInvoice IN-PLACE & deduplicate by ID (NEVER append/duplicate!)
-    setSaleInvoices(prev => dedupeById(prev.map(inv => (inv.id === invoiceId ? updatedInvoice : inv))));
+    // 5. Update SaleInvoice IN-PLACE & deduplicate by ID
+    const nextSaleInvoices = dedupeById(currentSales.map(inv => (inv.id === invoiceId ? updatedInvoice : inv)));
+    setSaleInvoices(nextSaleInvoices);
 
     // 5.5 Sync updated Invoice # across linked Returns, Installments, and Warranty Claims
+    let nextSaleReturns = currentSaleReturns;
+    let nextSchemes = currentSchemes;
+    let nextWarrantyClaims = currentWarrantyClaims;
     if (rawInvNum !== oldInv.invoiceNumber) {
-      setSaleReturns(prev =>
-        prev.map(r =>
-          r.invoiceId === invoiceId || r.originalInvoiceNumber === oldInv.invoiceNumber
-            ? { ...r, originalInvoiceNumber: rawInvNum }
-            : r
-        )
+      nextSaleReturns = currentSaleReturns.map(r =>
+        r.invoiceId === invoiceId || r.originalInvoiceNumber === oldInv.invoiceNumber
+          ? { ...r, originalInvoiceNumber: rawInvNum }
+          : r
       );
-      setInstallmentSchemes(prev =>
-        prev.map(s =>
-          s.invoiceId === invoiceId || s.invoiceNumber === oldInv.invoiceNumber
-            ? { ...s, invoiceNumber: rawInvNum }
-            : s
-        )
+      setSaleReturns(nextSaleReturns);
+
+      nextSchemes = currentSchemes.map(s =>
+        s.invoiceId === invoiceId || s.invoiceNumber === oldInv.invoiceNumber
+          ? { ...s, invoiceNumber: rawInvNum }
+          : s
       );
-      setWarrantyClaims(prev =>
-        prev.map(c =>
-          c.invoiceNumber === oldInv.invoiceNumber
-            ? { ...c, invoiceNumber: rawInvNum }
-            : c
-        )
+      setInstallmentSchemes(nextSchemes);
+
+      nextWarrantyClaims = currentWarrantyClaims.map(c =>
+        c.invoiceNumber === oldInv.invoiceNumber ? { ...c, invoiceNumber: rawInvNum } : c
       );
+      setWarrantyClaims(nextWarrantyClaims);
     }
 
     // 6. Sync Warranty Records cleanly for this invoice
     const rebuiltWarranties: WarrantyRecord[] = [];
     data.items.forEach(item => {
-      const prod = products.find(p => p.id === item.productId);
+      const prod = nextProducts.find(p => p.id === item.productId);
       if (prod && (prod.hasWarranty || item.warrantyInfo)) {
         const dur = prod.warrantyDuration || 1;
         const unit = prod.warrantyUnit || 'YEARS';
         const type = prod.warrantyType || 'REPLACEMENT';
-        const existingRec = warrantyRecords.find(
+        const existingRec = currentWarrantyRecords.find(
           w => w.invoiceId === invoiceId && w.productId === prod.id
         );
         const serialNo =
@@ -6773,7 +6997,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
     });
-    setWarrantyRecords(prev => [...rebuiltWarranties, ...prev.filter(w => w.invoiceId !== invoiceId)]);
+    const nextWarrantyRecords = [...rebuiltWarranties, ...currentWarrantyRecords.filter(w => w.invoiceId !== invoiceId)];
+    setWarrantyRecords(nextWarrantyRecords);
+
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        parties: nextParties,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        saleInvoices: nextSaleInvoices,
+        saleReturns: nextSaleReturns,
+        installmentSchemes: nextSchemes,
+        warrantyClaims: nextWarrantyClaims,
+        warrantyRecords: nextWarrantyRecords,
+        deletedEntityIds: deletedEntityIdsRef.current,
+      },
+      [
+        'products',
+        'parties',
+        'wallets',
+        'dayBookEntries',
+        'saleInvoices',
+        'saleReturns',
+        'installmentSchemes',
+        'warrantyClaims',
+        'warrantyRecords',
+        'deletedEntityIds',
+      ]
+    );
 
     showToast(
       language === 'bn'
@@ -6785,14 +7037,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteSaleInvoice = (invoiceId: string, reason?: string): boolean => {
-    const inv = saleInvoices.find(i => i.id === invoiceId);
+    const currentSales = saleInvoicesRef.current;
+    const inv = currentSales.find(i => i.id === invoiceId);
     if (!inv) {
       showToast(language === 'bn' ? 'চালানটি খুঁজে পাওয়া যায়নি!' : 'Invoice not found!', 'error');
       return false;
     }
-
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
 
     const nowStr = formatDeletionTimestamp();
     const adminDeleting = isAdminUser();
@@ -6802,8 +7052,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? (language === 'bn' ? 'অ্যাডমিন কর্তৃক চালান মুছে ফেলা হয়েছে' : 'Invoice deleted by Admin')
         : (language === 'bn' ? 'ইউজার কর্তৃক চালান মুছে ফেলা হয়েছে' : 'Invoice deleted by user'));
 
-    // Collect any Sale Returns & Installment Schemes linked to this invoice so nothing is orphaned
-    const linkedSaleReturns = saleReturns.filter(
+    // Collect any Sale Returns & Installment Schemes linked to this invoice
+    const currentSaleReturns = saleReturnsRef.current;
+    const currentSchemes = installmentSchemesRef.current;
+    const linkedSaleReturns = currentSaleReturns.filter(
       r => r.invoiceId === inv.id || r.originalInvoiceNumber === inv.invoiceNumber
     );
     const linkedReturnIds = new Set(linkedSaleReturns.map(r => r.id));
@@ -6811,7 +7063,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const linkedSchemes: InstallmentScheme[] =
       inv.installmentPlanId || inv.isInstallmentSale
-        ? installmentSchemes.filter(
+        ? currentSchemes.filter(
             s => s.invoiceId === inv.id || s.invoiceNumber === inv.invoiceNumber || s.id === inv.installmentPlanId
           )
         : [];
@@ -6821,7 +7073,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       linkedSchemes.flatMap(s => (s.schedules || []).map(sc => sc.receiptVoucherNo).filter(Boolean) as string[])
     );
 
-    // 1. Always save to in-app deletedSaleInvoices (Delete List) for BOTH Admin and Staff
+    // 1. Always save to in-app deletedSaleInvoices
     const deletedRecord: DeletedSaleInvoice = {
       id: `del-inv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       originalInvoiceId: inv.id,
@@ -6856,100 +7108,97 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(linkedSchemes.length > 0 ? { linkedInstallmentSchemes: JSON.parse(JSON.stringify(linkedSchemes)) } : {}),
     };
 
-    setDeletedSaleInvoices(prev => {
-      const updated = [deletedRecord, ...prev];
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Failed to save to standalone deleted invoice archive', e);
-      }
-      return updated;
-    });
+    const nextDeletedSales = [deletedRecord, ...deletedSaleInvoicesRef.current];
+    setDeletedSaleInvoices(nextDeletedSales);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(nextDeletedSales));
+    } catch (e) {
+      console.warn('Failed to save to standalone deleted invoice archive', e);
+    }
 
-    // 2. Revert product stocks & batches (add ONLY net un-returned quantities back into stock)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const soldItems = inv.items.filter(i => i.productId === prod.id);
-        if (soldItems.length === 0) return prod;
+    // 2. Revert product stocks & batches
+    const nextProducts = productsRef.current.map(prod => {
+      const soldItems = inv.items.filter(i => i.productId === prod.id);
+      if (soldItems.length === 0) return prod;
 
-        const totalSoldBaseQty = soldItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
-        const alreadyReturnedBaseQty = linkedSaleReturns.reduce((retSum, r) => {
-          const matchingRetItems = (r.items || []).filter(ri => ri.productId === prod.id);
-          return (
-            retSum +
-            matchingRetItems.reduce(
-              (s, ri) =>
-                s +
-                getBaseQuantity(
-                  {
-                    quantity: ri.returnQuantity,
-                    unit: ri.unit,
-                    conversionFactor: ri.conversionFactor,
-                    baseQuantity: ri.baseQuantity,
-                  },
-                  prod
-                ),
-              0
-            )
-          );
-        }, 0);
+      const totalSoldBaseQty = soldItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
+      const alreadyReturnedBaseQty = linkedSaleReturns.reduce((retSum, r) => {
+        const matchingRetItems = (r.items || []).filter(ri => ri.productId === prod.id);
+        return (
+          retSum +
+          matchingRetItems.reduce(
+            (s, ri) =>
+              s +
+              getBaseQuantity(
+                {
+                  quantity: ri.returnQuantity,
+                  unit: ri.unit,
+                  conversionFactor: ri.conversionFactor,
+                  baseQuantity: ri.baseQuantity,
+                },
+                prod
+              ),
+            0
+          )
+        );
+      }, 0);
 
-        const netQtyToRestore = Math.max(0, Number((totalSoldBaseQty - alreadyReturnedBaseQty).toFixed(4)));
-        if (netQtyToRestore <= 0) return prod;
+      const netQtyToRestore = Math.max(0, Number((totalSoldBaseQty - alreadyReturnedBaseQty).toFixed(4)));
+      if (netQtyToRestore <= 0) return prod;
 
-        const updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
-        if (updatedBatches && updatedBatches.length > 0) {
-          let remToRestore = netQtyToRestore;
-          for (const soldItem of soldItems) {
-            if (remToRestore <= 1e-6) break;
-            const itemBase = getBaseQuantity(soldItem, prod);
-            const restoreAmt = Math.min(itemBase, remToRestore);
-            let targetIdx = -1;
-            if (soldItem.batchId) {
-              targetIdx = updatedBatches.findIndex(b => b.id === soldItem.batchId);
-            }
-            if (targetIdx < 0 && soldItem.batchNumber) {
-              targetIdx = updatedBatches.findIndex(
-                b => b.batchNumber.trim().toLowerCase() === soldItem.batchNumber!.trim().toLowerCase()
-              );
-            }
-            if (targetIdx < 0) targetIdx = updatedBatches.findIndex(b => !isExpiredDate(b.expDate));
-            if (targetIdx < 0) targetIdx = 0;
-            if (targetIdx >= 0 && restoreAmt > 0) {
-              updatedBatches[targetIdx].stock = Number((Number(updatedBatches[targetIdx].stock || 0) + restoreAmt).toFixed(4));
-              remToRestore = Number((remToRestore - restoreAmt).toFixed(4));
-            }
+      const updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
+      if (updatedBatches && updatedBatches.length > 0) {
+        let remToRestore = netQtyToRestore;
+        for (const soldItem of soldItems) {
+          if (remToRestore <= 1e-6) break;
+          const itemBase = getBaseQuantity(soldItem, prod);
+          const restoreAmt = Math.min(itemBase, remToRestore);
+          let targetIdx = -1;
+          if (soldItem.batchId) {
+            targetIdx = updatedBatches.findIndex(b => b.id === soldItem.batchId);
           }
-          if (remToRestore > 1e-6) {
-            updatedBatches[0].stock = Number((Number(updatedBatches[0].stock || 0) + remToRestore).toFixed(4));
+          if (targetIdx < 0 && soldItem.batchNumber) {
+            targetIdx = updatedBatches.findIndex(
+              b => b.batchNumber.trim().toLowerCase() === soldItem.batchNumber!.trim().toLowerCase()
+            );
+          }
+          if (targetIdx < 0) targetIdx = updatedBatches.findIndex(b => !isExpiredDate(b.expDate));
+          if (targetIdx < 0) targetIdx = 0;
+          if (targetIdx >= 0 && restoreAmt > 0) {
+            updatedBatches[targetIdx].stock = Number((Number(updatedBatches[targetIdx].stock || 0) + restoreAmt).toFixed(4));
+            remToRestore = Number((remToRestore - restoreAmt).toFixed(4));
           }
         }
+        if (remToRestore > 1e-6) {
+          updatedBatches[0].stock = Number((Number(updatedBatches[0].stock || 0) + remToRestore).toFixed(4));
+        }
+      }
 
-        const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
-        activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
+      const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
+      activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+      const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
 
-        return {
-          ...prod,
-          stock: Number((prod.stock + netQtyToRestore).toFixed(4)),
-          ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
-        };
-      })
-    );
+      return {
+        ...prod,
+        stock: Number((prod.stock + netQtyToRestore).toFixed(4)),
+        ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
+      };
+    });
+    setProducts(nextProducts);
 
-    // 3. Adjust Customer Due balance if this invoice increased customer's due
+    // 3. Adjust Customer Due balance
+    let nextParties = partiesRef.current;
     if (inv.customerId && inv.customerId !== 'walk-in' && inv.dueAmount > 0 && inv.paymentMethod !== 'INSTALLMENT' && !inv.isInstallmentSale) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === inv.customerId) {
-            return {
-              ...p,
-              currentBalance: Math.max(0, Number((p.currentBalance - inv.dueAmount).toFixed(2))),
-            };
-          }
-          return p;
-        })
-      );
+      nextParties = nextParties.map(p => {
+        if (p.id === inv.customerId) {
+          return {
+            ...p,
+            currentBalance: Math.max(0, Number((p.currentBalance - inv.dueAmount).toFixed(2))),
+          };
+        }
+        return p;
+      });
+      setParties(nextParties);
     }
 
     // 4. Identify linked DayBook entries BEFORE filtering them out
@@ -6964,7 +7213,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           (d.referenceNo ? linkedSchemeNums.has(d.referenceNo) : false) ||
           linkedEmiReceiptNos.has(d.voucherNo)));
 
-    const linkedDbEntries = dayBookEntries.filter(isLinkedSaleDb);
+    const currentDayBook = dayBookEntriesRef.current;
+    const linkedDbEntries = currentDayBook.filter(isLinkedSaleDb);
     const linkedSaleDbEntries = linkedDbEntries.filter(d => d.type === 'SALE' && d.flow === 'IN');
     const linkedSaleDbCashMax = linkedSaleDbEntries.reduce((mx, d) => Math.max(mx, Number(d.amount || 0)), 0);
     const paidToRevert = Math.max(Number(inv.paidAmount || 0), linkedSaleDbCashMax);
@@ -6981,13 +7231,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? inv.walletName
         : linkedSaleDbWalletEntry?.walletName;
 
-    // Also compute collected EMI payments tied to this invoice's installment schemes
     const emiCollectionsToRevert: Array<{ amount: number; walletId?: string; walletName?: string }> = [];
     if (linkedSchemes.length > 0) {
       const countedReceiptNos = new Set<string>();
       for (const dbEmi of linkedDbEntries.filter(d => d.type === 'EMI_COLLECTION' && d.flow === 'IN')) {
         const amt = Number(dbEmi.amount || 0);
-        // Avoid double-counting downpayment if inv.paidAmount already reverted it
         const isDownPaymentDuplicate =
           paidToRevert > 0 &&
           linkedSchemeNums.has(dbEmi.voucherNo) &&
@@ -7009,45 +7257,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    // 5. Revert ALL Cash In Hand / Wallet balances received from this invoice (cash/partial/EMI)
+    // 5. Revert ALL Cash In Hand / Wallet balances
+    let nextWallets = walletsRef.current;
     if (paidToRevert > 0 || emiCollectionsToRevert.length > 0) {
-      setWallets(prevWallets => {
-        let next = prevWallets;
-        if (paidToRevert > 0) {
-          next = deductAmountFromWallets(next, paidToRevert, saleWalletHint, saleWalletNameHint);
-        }
-        for (const col of emiCollectionsToRevert) {
-          next = deductAmountFromWallets(next, col.amount, col.walletId, col.walletName);
-        }
-        return next;
-      });
+      if (paidToRevert > 0) {
+        nextWallets = deductAmountFromWallets(nextWallets, paidToRevert, saleWalletHint, saleWalletNameHint);
+      }
+      for (const col of emiCollectionsToRevert) {
+        nextWallets = deductAmountFromWallets(nextWallets, col.amount, col.walletId, col.walletName);
+      }
+      setWallets(nextWallets);
     }
 
     // 6. Remove & tombstone ALL linked DayBook entries, Sale Returns & Installment Schemes
     const removedDayBookIds = linkedDbEntries.map(d => d.id);
-    setDayBookEntries(prev => prev.filter(d => !isLinkedSaleDb(d)));
+    const nextDayBook = currentDayBook.filter(d => !isLinkedSaleDb(d));
+    setDayBookEntries(nextDayBook);
     if (removedDayBookIds.length > 0) {
       recordDeletedTombstones('dayBookEntries', removedDayBookIds);
     }
 
+    let nextSaleReturns = currentSaleReturns;
     if (linkedSaleReturns.length > 0) {
-      setSaleReturns(prev => prev.filter(r => !linkedReturnIds.has(r.id) && !linkedReturnVoucherNos.has(r.returnNumber)));
+      nextSaleReturns = currentSaleReturns.filter(r => !linkedReturnIds.has(r.id) && !linkedReturnVoucherNos.has(r.returnNumber));
+      setSaleReturns(nextSaleReturns);
       recordDeletedTombstones('saleReturns', [
         ...linkedSaleReturns.map(r => r.id),
         ...linkedSaleReturns.map(r => r.returnNumber),
       ]);
     }
 
+    let nextSchemes = currentSchemes;
     if (linkedSchemes.length > 0) {
-      setInstallmentSchemes(prev => prev.filter(s => !linkedSchemeIds.has(s.id)));
+      nextSchemes = currentSchemes.filter(s => !linkedSchemeIds.has(s.id));
+      setInstallmentSchemes(nextSchemes);
       recordDeletedTombstones('installmentSchemes', Array.from(linkedSchemeIds));
     }
 
-    // 7. Remove invoice from active sales state & tombstone so it never resurrects on sync/reload
-    setSaleInvoices(prev => prev.filter(i => i.id !== invoiceId));
+    // 7. Remove invoice from active sales state & tombstone
+    const nextSaleInvoices = currentSales.filter(i => i.id !== invoiceId);
+    setSaleInvoices(nextSaleInvoices);
     recordDeletedTombstones('saleInvoices', [inv.id, inv.invoiceNumber]);
 
-    // 8. Log Activity (Delete List now holds both Admin and Staff deletions; SQL file archiving happens when deleted from Delete List)
+    // 8. Log Activity & immediately commit+sync full snapshot
     logActivity({
       actionType: 'DELETE',
       title: `Deleted Sale Invoice #${inv.invoiceNumber}`,
@@ -7056,6 +7308,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: inv.id,
       targetName: `Sale Invoice #${inv.invoiceNumber}`,
     });
+
+    commitAndSyncState(
+      {
+        deletedSaleInvoices: nextDeletedSales,
+        products: nextProducts,
+        parties: nextParties,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        saleReturns: nextSaleReturns,
+        installmentSchemes: nextSchemes,
+        saleInvoices: nextSaleInvoices,
+        deletedEntityIds: deletedEntityIdsRef.current,
+        activityLogs: activityLogsRef.current,
+      },
+      [
+        'deletedSaleInvoices',
+        'products',
+        'parties',
+        'wallets',
+        'dayBookEntries',
+        'saleReturns',
+        'installmentSchemes',
+        'saleInvoices',
+        'deletedEntityIds',
+        'activityLogs',
+      ]
+    );
 
     showToast(
       language === 'bn'
@@ -7075,68 +7354,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastPushTimeRef.current = Date.now();
     hasUnsyncedChangesRef.current = true;
 
-    // 1. Deduct net un-returned sold stock & batches (in base units)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const soldItems = (restoredInv.items || []).filter(i => i.productId === prod.id);
-        if (soldItems.length === 0) return prod;
-        const totalSoldBaseQty = soldItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
-        const alreadyReturnedBaseQty = linkedReturns.reduce((retSum, r) => {
-          const matchingRetItems = (r.items || []).filter(ri => ri.productId === prod.id);
-          return (
-            retSum +
-            matchingRetItems.reduce(
-              (s, ri) =>
-                s +
-                getBaseQuantity(
-                  {
-                    quantity: ri.returnQuantity,
-                    unit: ri.unit,
-                    conversionFactor: ri.conversionFactor,
-                    baseQuantity: ri.baseQuantity,
-                  },
-                  prod
-                ),
-              0
-            )
-          );
-        }, 0);
-        const netSoldToDeduct = Math.max(0, Number((totalSoldBaseQty - alreadyReturnedBaseQty).toFixed(4)));
-        if (netSoldToDeduct <= 0) return prod;
+    // 1. Deduct net un-returned sold stock & batches
+    const nextProducts = productsRef.current.map(prod => {
+      const soldItems = (restoredInv.items || []).filter(i => i.productId === prod.id);
+      if (soldItems.length === 0) return prod;
+      const totalSoldBaseQty = soldItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
+      const alreadyReturnedBaseQty = linkedReturns.reduce((retSum, r) => {
+        const matchingRetItems = (r.items || []).filter(ri => ri.productId === prod.id);
+        return (
+          retSum +
+          matchingRetItems.reduce(
+            (s, ri) =>
+              s +
+              getBaseQuantity(
+                {
+                  quantity: ri.returnQuantity,
+                  unit: ri.unit,
+                  conversionFactor: ri.conversionFactor,
+                  baseQuantity: ri.baseQuantity,
+                },
+                prod
+              ),
+            0
+          )
+        );
+      }, 0);
+      const netSoldToDeduct = Math.max(0, Number((totalSoldBaseQty - alreadyReturnedBaseQty).toFixed(4)));
+      if (netSoldToDeduct <= 0) return prod;
 
-        const updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
-        if (updatedBatches && updatedBatches.length > 0) {
-          let remToDeduct = netSoldToDeduct;
-          for (const soldItem of soldItems) {
-            if (remToDeduct <= 1e-6) break;
-            let itemRem = Math.min(getBaseQuantity(soldItem, prod), remToDeduct);
-            if (soldItem.batchId) {
-              const bIdx = updatedBatches.findIndex(b => b.id === soldItem.batchId);
-              if (bIdx >= 0 && updatedBatches[bIdx].stock > 0) {
-                const take = Math.min(updatedBatches[bIdx].stock, itemRem);
-                updatedBatches[bIdx].stock = Math.max(0, Number((updatedBatches[bIdx].stock - take).toFixed(4)));
-                itemRem = Number((itemRem - take).toFixed(4));
-                remToDeduct = Number((remToDeduct - take).toFixed(4));
-              }
+      const updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
+      if (updatedBatches && updatedBatches.length > 0) {
+        let remToDeduct = netSoldToDeduct;
+        for (const soldItem of soldItems) {
+          if (remToDeduct <= 1e-6) break;
+          let itemRem = Math.min(getBaseQuantity(soldItem, prod), remToDeduct);
+          if (soldItem.batchId) {
+            const bIdx = updatedBatches.findIndex(b => b.id === soldItem.batchId);
+            if (bIdx >= 0 && updatedBatches[bIdx].stock > 0) {
+              const take = Math.min(updatedBatches[bIdx].stock, itemRem);
+              updatedBatches[bIdx].stock = Math.max(0, Number((updatedBatches[bIdx].stock - take).toFixed(4)));
+              itemRem = Number((itemRem - take).toFixed(4));
+              remToDeduct = Number((remToDeduct - take).toFixed(4));
             }
-            for (let i = 0; i < updatedBatches.length && itemRem > 1e-6; i++) {
-              const avail = Number(updatedBatches[i].stock || 0);
-              if (avail > 0) {
-                const take = Math.min(avail, itemRem);
-                updatedBatches[i].stock = Math.max(0, Number((avail - take).toFixed(4)));
-                itemRem = Number((itemRem - take).toFixed(4));
-                remToDeduct = Number((remToDeduct - take).toFixed(4));
-              }
+          }
+          for (let i = 0; i < updatedBatches.length && itemRem > 1e-6; i++) {
+            const avail = Number(updatedBatches[i].stock || 0);
+            if (avail > 0) {
+              const take = Math.min(avail, itemRem);
+              updatedBatches[i].stock = Math.max(0, Number((avail - take).toFixed(4)));
+              itemRem = Number((itemRem - take).toFixed(4));
+              remToDeduct = Number((remToDeduct - take).toFixed(4));
             }
           }
         }
-        return {
-          ...prod,
-          stock: Math.max(0, Number((prod.stock - netSoldToDeduct).toFixed(4))),
-          ...(updatedBatches ? { batches: updatedBatches } : {}),
-        };
-      })
-    );
+      }
+      return {
+        ...prod,
+        stock: Math.max(0, Number((prod.stock - netSoldToDeduct).toFixed(4))),
+        ...(updatedBatches ? { batches: updatedBatches } : {}),
+      };
+    });
+    productsRef.current = nextProducts;
+    setProducts(nextProducts);
 
     // 2. Re-apply customer due if any
     if (
@@ -7146,73 +7425,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       restoredInv.paymentMethod !== 'INSTALLMENT' &&
       !restoredInv.isInstallmentSale
     ) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === restoredInv.customerId) {
-            return {
-              ...p,
-              currentBalance: Number((p.currentBalance + restoredInv.dueAmount).toFixed(2)),
-            };
-          }
-          return p;
-        })
-      );
+      const nextParties = partiesRef.current.map(p => {
+        if (p.id === restoredInv.customerId) {
+          return {
+            ...p,
+            currentBalance: Number((p.currentBalance + restoredInv.dueAmount).toFixed(2)),
+          };
+        }
+        return p;
+      });
+      partiesRef.current = nextParties;
+      setParties(nextParties);
     }
 
-    // 3. Re-apply wallet balance (net paid + any collected installment schedules)
-    setWallets(prevWallets => {
-      let next = prevWallets;
-      if (Number(restoredInv.paidAmount || 0) > 0 && restoredInv.paymentMethod !== 'DUE') {
-        next = creditAmountToWallets(next, restoredInv.paidAmount, restoredInv.walletId, restoredInv.walletName);
-      }
-      for (const sc of linkedSchemes) {
-        for (const sched of sc.schedules || []) {
-          if (sched.status === 'PAID') {
-            const schedTotal = Number(sched.paidAmount || sched.amount || 0) + Number(sched.penalty || 0);
-            if (schedTotal > 0) {
-              next = creditAmountToWallets(next, schedTotal, sched.walletId);
-            }
+    // 3. Re-apply wallet balance
+    let nextWallets = walletsRef.current;
+    if (Number(restoredInv.paidAmount || 0) > 0 && restoredInv.paymentMethod !== 'DUE') {
+      nextWallets = creditAmountToWallets(nextWallets, restoredInv.paidAmount, restoredInv.walletId, restoredInv.walletName);
+    }
+    for (const sc of linkedSchemes) {
+      for (const sched of sc.schedules || []) {
+        if (sched.status === 'PAID') {
+          const schedTotal = Number(sched.paidAmount || sched.amount || 0) + Number(sched.penalty || 0);
+          if (schedTotal > 0) {
+            nextWallets = creditAmountToWallets(nextWallets, schedTotal, sched.walletId);
           }
         }
       }
-      return next;
-    });
+    }
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
 
     // 4. Put back into active saleInvoices, linked returns/schemes & clear tombstones + restore SALE DayBook entry
     removeDeletedTombstones('saleInvoices', [restoredInv.id, restoredInv.invoiceNumber]);
     removeDeletedTombstones('dayBookEntries', [`db-sale-${restoredInv.id}`]);
-    setSaleInvoices(prev => [restoredInv, ...prev.filter(i => i.id !== restoredInv.id)]);
+    const nextSaleInvoices = [restoredInv, ...saleInvoicesRef.current.filter(i => i.id !== restoredInv.id)];
+    saleInvoicesRef.current = nextSaleInvoices;
+    setSaleInvoices(nextSaleInvoices);
 
     if (linkedReturns.length > 0) {
       removeDeletedTombstones(
         'saleReturns',
         linkedReturns.flatMap(r => [r.id, r.returnNumber])
       );
-      setSaleReturns(prev => {
-        const existingIds = new Set(prev.map(r => r.id));
-        const toAdd = linkedReturns.filter(r => !existingIds.has(r.id));
-        return [...toAdd, ...prev];
-      });
+      const existingIds = new Set(saleReturnsRef.current.map(r => r.id));
+      const toAdd = linkedReturns.filter(r => !existingIds.has(r.id));
+      const nextReturns = [...toAdd, ...saleReturnsRef.current];
+      saleReturnsRef.current = nextReturns;
+      setSaleReturns(nextReturns);
     }
 
     if (linkedSchemes.length > 0) {
       removeDeletedTombstones('installmentSchemes', linkedSchemes.map(s => s.id));
-      setInstallmentSchemes(prev => {
-        const existingIds = new Set(prev.map(s => s.id));
-        const toAdd = linkedSchemes.filter(s => !existingIds.has(s.id));
-        return [...toAdd, ...prev];
-      });
+      const existingIds = new Set(installmentSchemesRef.current.map(s => s.id));
+      const toAdd = linkedSchemes.filter(s => !existingIds.has(s.id));
+      const nextSchemes = [...toAdd, ...installmentSchemesRef.current];
+      installmentSchemesRef.current = nextSchemes;
+      setInstallmentSchemes(nextSchemes);
     }
 
-    setDayBookEntries(prev => {
-      const exists = prev.some(
-        d =>
-          d.type === 'SALE' &&
-          (d.referenceId === restoredInv.id ||
-            d.id === `db-sale-${restoredInv.id}` ||
-            d.voucherNo === restoredInv.invoiceNumber)
-      );
-      if (exists) return prev;
+    const currentDb = dayBookEntriesRef.current;
+    const exists = currentDb.some(
+      d =>
+        d.type === 'SALE' &&
+        (d.referenceId === restoredInv.id ||
+          d.id === `db-sale-${restoredInv.id}` ||
+          d.voucherNo === restoredInv.invoiceNumber)
+    );
+    if (!exists) {
       const resolvedWalletId =
         restoredInv.paidAmount > 0 && restoredInv.walletId && !NON_CASH_WALLET_IDS.has(restoredInv.walletId)
           ? restoredInv.walletId
@@ -7221,7 +7501,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : 'due';
       const resolvedWalletName =
         restoredInv.paidAmount > 0
-          ? (wallets.find(w => w.id === resolvedWalletId)?.name || restoredInv.walletName || 'Cash')
+          ? (nextWallets.find(w => w.id === resolvedWalletId)?.name || restoredInv.walletName || 'Cash')
           : 'Credit / বাকি';
       const restoredDbEntry: DayBookEntry = {
         id: `db-sale-${restoredInv.id}`,
@@ -7244,14 +7524,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdBy: currentUser?.id || 'usr-1',
         createdAt: restoredInv.createdAt || `${restoredInv.date} 12:00:00`,
       };
-      return [restoredDbEntry, ...prev];
-    });
+      const nextDayBook = [restoredDbEntry, ...currentDb];
+      dayBookEntriesRef.current = nextDayBook;
+      setDayBookEntries(nextDayBook);
+    }
 
     return true;
   };
 
   const restoreDeletedSaleInvoice = (deletedInvoiceId: string): boolean => {
-    const record = deletedSaleInvoices.find(d => d.id === deletedInvoiceId || d.originalInvoiceId === deletedInvoiceId);
+    const record = deletedSaleInvoicesRef.current.find(d => d.id === deletedInvoiceId || d.originalInvoiceId === deletedInvoiceId);
     if (!record || !record.invoiceSnapshot) {
       showToast(language === 'bn' ? 'ডিলিট করা চালানটি পাওয়া যায়নি!' : 'Deleted invoice record not found!', 'error');
       return false;
@@ -7266,13 +7548,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Remove from deletedSaleInvoices
     recordDeletedTombstones('deletedSaleInvoices', [record.id]);
-    setDeletedSaleInvoices(prev => {
-      const updated = prev.filter(d => d.id !== record.id);
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const nextDeletedSales = deletedSaleInvoicesRef.current.filter(d => d.id !== record.id);
+    deletedSaleInvoicesRef.current = nextDeletedSales;
+    setDeletedSaleInvoices(nextDeletedSales);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(nextDeletedSales));
+    } catch {}
 
     // Log Activity
     logActivity({
@@ -7283,6 +7564,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: restoredInv.id,
       targetName: `Sale Invoice #${restoredInv.invoiceNumber}`,
     });
+
+    commitAndSyncState(undefined, [
+      'products',
+      'parties',
+      'wallets',
+      'saleInvoices',
+      'saleReturns',
+      'installmentSchemes',
+      'dayBookEntries',
+      'deletedSaleInvoices',
+      'deletedEntityIds',
+      'activityLogs',
+    ]);
 
     showToast(
       language === 'bn'
@@ -7305,21 +7599,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const record = deletedSaleInvoices.find(d => d.id === deletedInvoiceId);
+    const record = deletedSaleInvoicesRef.current.find(d => d.id === deletedInvoiceId);
     if (!record) {
       showToast(language === 'bn' ? 'চালানটি পাওয়া যায়নি!' : 'Record not found!', 'error');
       return false;
     }
 
-    setDeletedSaleInvoices(prev => {
-      const updated = prev.filter(d => d.id !== deletedInvoiceId);
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const nextDeletedSales = deletedSaleInvoicesRef.current.filter(d => d.id !== deletedInvoiceId);
+    setDeletedSaleInvoices(nextDeletedSales);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(nextDeletedSales));
+    } catch {}
     recordDeletedTombstones('deletedSaleInvoices', [record.id]);
     recordDeletedTombstones('saleInvoices', [record.originalInvoiceId, record.invoiceNumber]);
+
+    commitAndSyncState(
+      { deletedSaleInvoices: nextDeletedSales, deletedEntityIds: deletedEntityIdsRef.current },
+      ['deletedSaleInvoices', 'deletedEntityIds']
+    );
 
     archiveAdminDeletion([
       {
@@ -7355,7 +7652,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    const snapshotList = [...deletedSaleInvoices];
+    const snapshotList = [...deletedSaleInvoicesRef.current];
     setDeletedSaleInvoices([]);
     try {
       localStorage.removeItem('DOKANPRO_DELETED_INVOICES_ARCHIVE');
@@ -7364,6 +7661,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     recordDeletedTombstones(
       'saleInvoices',
       snapshotList.flatMap(r => [r.originalInvoiceId, r.invoiceNumber])
+    );
+
+    commitAndSyncState(
+      { deletedSaleInvoices: [], deletedEntityIds: deletedEntityIdsRef.current },
+      ['deletedSaleInvoices', 'deletedEntityIds']
     );
 
     if (snapshotList.length > 0) {
@@ -7487,10 +7789,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reason: string;
     settlementMode?: 'AUTO' | 'CASH_REFUND';
   }): boolean => {
-    const origInv = saleInvoices.find(i => i.id === returnData.invoiceId);
-    const existingReturnsForInvoice = saleReturns.filter(r => r.invoiceId === returnData.invoiceId);
+    const currentSales = saleInvoicesRef.current;
+    const currentReturns = saleReturnsRef.current;
+    const currentWallets = walletsRef.current;
+    const currentParties = partiesRef.current;
+    const currentSchemes = installmentSchemesRef.current;
+    const currentProducts = productsRef.current;
+    const currentDayBook = dayBookEntriesRef.current;
 
-    // Validate returnable quantities (supports multiple partial returns up to sold quantity)
+    const origInv = currentSales.find(i => i.id === returnData.invoiceId);
+    const existingReturnsForInvoice = currentReturns.filter(r => r.invoiceId === returnData.invoiceId);
+
+    // Validate returnable quantities
     if (origInv) {
       const soldQtyByProduct = new Map<string, number>();
       origInv.items.forEach(it => {
@@ -7547,17 +7857,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const returnNum = `RET-2026-${100 + saleReturns.length + 1}`;
+    const returnNum = `RET-2026-${100 + currentReturns.length + 1}`;
     const today = new Date().toISOString().split('T')[0];
     const fullTimeStamp = formatDeletionTimestamp();
-    const refundWallet = wallets.find(w => w.id === returnData.refundWalletId);
+    const refundWallet = currentWallets.find(w => w.id === returnData.refundWalletId);
 
-    // Resolve customer & linked EMI scheme for automatic Total Receivable adjustment
     const customer = returnData.customerId && returnData.customerId !== 'walk-in'
-      ? parties.find(p => p.id === returnData.customerId)
+      ? currentParties.find(p => p.id === returnData.customerId)
       : undefined;
     const linkedScheme = origInv?.isInstallmentSale
-      ? installmentSchemes.find(
+      ? currentSchemes.find(
           s =>
             (origInv.installmentPlanId && s.id === origInv.installmentPlanId) ||
             s.invoiceId === origInv.id
@@ -7576,7 +7885,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let cashRefunded = 0;
 
     if (settlementMode === 'CASH_REFUND') {
-      // Cash refund is capped by what was actually paid on the bill (never refund cash for unpaid credit)
       const maxCashFromBill = origInv ? Math.min(returnAmount, invPaid) : returnAmount;
       cashRefunded = Number(maxCashFromBill.toFixed(2));
       const unpaidPortion = Number(Math.max(0, returnAmount - cashRefunded).toFixed(2));
@@ -7590,12 +7898,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else if (!customer && invDue > 0) {
           walkInBillDueReduced = Number(Math.min(remAfterEmi, invDue).toFixed(2));
         }
-        // If there's still a small residual beyond due, treat as cash refund
         const adjusted = Number((emiDueReduced + partyDueReduced + walkInBillDueReduced).toFixed(2));
         cashRefunded = Number(Math.max(0, returnAmount - adjusted).toFixed(2));
       }
     } else {
-      // AUTO mode: Automatically reduce Total Receivable (EMI + Customer Balance) first, then refund remaining cash
       if (emiDue > 0) {
         emiDueReduced = Number(Math.min(returnAmount, emiDue).toFixed(2));
       }
@@ -7611,7 +7917,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const dueAdjusted = Number((emiDueReduced + partyDueReduced + walkInBillDueReduced).toFixed(2));
 
-    // Validate wallet balance ONLY for the actual cash refund portion
     if (cashRefunded > 0) {
       if (!returnData.refundWalletId || !refundWallet) {
         showToast(
@@ -7631,7 +7936,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    // Calculate exact invoice deltas so original bill & reversal stay 100% balanced
     let invoiceGrandTotalDelta = 0;
     let invoiceSubtotalDelta = 0;
     let invoiceDueDelta = 0;
@@ -7644,7 +7948,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       invoiceDueDelta = Number(Math.min(origInv.dueAmount, dueAdjusted).toFixed(2));
       const paidDeltaTarget = Number(Math.max(0, invoiceGrandTotalDelta - invoiceDueDelta).toFixed(2));
       invoicePaidDelta = Number(Math.min(origInv.paidAmount, paidDeltaTarget).toFixed(2));
-      // Ensure grandTotalDelta === invoiceDueDelta + invoicePaidDelta if due can absorb residual
       const remainingDelta = Number((invoiceGrandTotalDelta - invoiceDueDelta - invoicePaidDelta).toFixed(2));
       if (remainingDelta > 0 && origInv.dueAmount - invoiceDueDelta > 0) {
         const extraDue = Math.min(remainingDelta, Number((origInv.dueAmount - invoiceDueDelta).toFixed(2)));
@@ -7682,105 +7985,105 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: fullTimeStamp,
     };
 
-    // 1. Auto-update product stock AND batches back (in base units)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const retItems = returnData.items.filter(i => i.productId === prod.id);
-        if (retItems.length > 0) {
-          const totalRetBaseQty = retItems.reduce(
-            (sum, i) =>
-              sum +
-              getBaseQuantity(
-                {
-                  quantity: i.returnQuantity,
-                  unit: i.unit,
-                  conversionFactor: i.conversionFactor,
-                  baseQuantity: i.baseQuantity,
-                },
-                prod
-              ),
-            0
-          );
+    // 1. Auto-update product stock AND batches
+    const nextProducts = currentProducts.map(prod => {
+      const retItems = returnData.items.filter(i => i.productId === prod.id);
+      if (retItems.length > 0) {
+        const totalRetBaseQty = retItems.reduce(
+          (sum, i) =>
+            sum +
+            getBaseQuantity(
+              {
+                quantity: i.returnQuantity,
+                unit: i.unit,
+                conversionFactor: i.conversionFactor,
+                baseQuantity: i.baseQuantity,
+              },
+              prod
+            ),
+          0
+        );
 
-          let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
-          if (updatedBatches && updatedBatches.length > 0) {
-            retItems.forEach(retItem => {
-              const itemBaseQty = getBaseQuantity(
-                {
-                  quantity: retItem.returnQuantity,
-                  unit: retItem.unit,
-                  conversionFactor: retItem.conversionFactor,
-                  baseQuantity: retItem.baseQuantity,
-                },
-                prod
-              );
-              const matchIdx = retItem.batchNumber
-                ? updatedBatches!.findIndex(b => b.batchNumber === retItem.batchNumber)
-                : updatedBatches!.findIndex(b => Number(b.stock) > 0);
-              const targetIdx = matchIdx >= 0 ? matchIdx : updatedBatches!.length - 1;
-              if (targetIdx >= 0) {
-                updatedBatches![targetIdx] = {
-                  ...updatedBatches![targetIdx],
-                  stock: Number((Number(updatedBatches![targetIdx].stock || 0) + itemBaseQty).toFixed(4)),
-                };
-              }
-            });
-          }
+        let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
+        if (updatedBatches && updatedBatches.length > 0) {
+          retItems.forEach(retItem => {
+            const itemBaseQty = getBaseQuantity(
+              {
+                quantity: retItem.returnQuantity,
+                unit: retItem.unit,
+                conversionFactor: retItem.conversionFactor,
+                baseQuantity: retItem.baseQuantity,
+              },
+              prod
+            );
+            const matchIdx = retItem.batchNumber
+              ? updatedBatches!.findIndex(b => b.batchNumber === retItem.batchNumber)
+              : updatedBatches!.findIndex(b => Number(b.stock) > 0);
+            const targetIdx = matchIdx >= 0 ? matchIdx : updatedBatches!.length - 1;
+            if (targetIdx >= 0) {
+              updatedBatches![targetIdx] = {
+                ...updatedBatches![targetIdx],
+                stock: Number((Number(updatedBatches![targetIdx].stock || 0) + itemBaseQty).toFixed(4)),
+              };
+            }
+          });
+        }
 
-          const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
+        const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
+        activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
 
+        return {
+          ...prod,
+          stock: Number((prod.stock + totalRetBaseQty).toFixed(4)),
+          ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
+        };
+      }
+      return prod;
+    });
+    setProducts(nextProducts);
+
+    // 2. Auto-update Customer Balance
+    let nextParties = currentParties;
+    if (partyDueReduced > 0 && customer) {
+      nextParties = currentParties.map(p => {
+        if (p.id === customer.id) {
           return {
-            ...prod,
-            stock: Number((prod.stock + totalRetBaseQty).toFixed(4)),
-            ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
+            ...p,
+            currentBalance: Math.max(0, Number((p.currentBalance - partyDueReduced).toFixed(2))),
           };
         }
-        return prod;
-      })
-    );
-
-    // 2. Auto-update Customer Balance (Total Receivable)
-    if (partyDueReduced > 0 && customer) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === customer.id) {
-            return {
-              ...p,
-              currentBalance: Math.max(0, Number((p.currentBalance - partyDueReduced).toFixed(2))),
-            };
-          }
-          return p;
-        })
-      );
+        return p;
+      });
+      setParties(nextParties);
     }
 
-    // 3. Auto-update Linked Installment / EMI Scheme (part of Total Receivable)
+    // 3. Auto-update Linked Installment / EMI Scheme
+    let nextSchemes = currentSchemes;
     if (emiDueReduced > 0 && linkedScheme) {
-      setInstallmentSchemes(prevSchemes =>
-        prevSchemes.map(s => {
-          if (s.id === linkedScheme.id) {
-            const newRemaining = Math.max(0, Number((s.remainingBalance - emiDueReduced).toFixed(2)));
-            const newTotalPayable = Math.max(0, Number((s.totalPayable - emiDueReduced).toFixed(2)));
-            return {
-              ...s,
-              remainingBalance: newRemaining,
-              totalPayable: newTotalPayable,
-              status: newRemaining <= 0 ? 'COMPLETED' : s.status,
-            };
-          }
-          return s;
-        })
-      );
+      nextSchemes = currentSchemes.map(s => {
+        if (s.id === linkedScheme.id) {
+          const newRemaining = Math.max(0, Number((s.remainingBalance - emiDueReduced).toFixed(2)));
+          const newTotalPayable = Math.max(0, Number((s.totalPayable - emiDueReduced).toFixed(2)));
+          return {
+            ...s,
+            remainingBalance: newRemaining,
+            totalPayable: newTotalPayable,
+            status: newRemaining <= 0 ? 'COMPLETED' : s.status,
+          };
+        }
+        return s;
+      });
+      setInstallmentSchemes(nextSchemes);
     }
 
-    // 4. Auto-update Original Sale Invoice amounts, due & status
+    // 4. Auto-update Original Sale Invoice
     let updatedInvGrandTotal = origInv ? origInv.grandTotal : 0;
     let updatedInvSubtotal = origInv ? origInv.subtotal : 0;
     let updatedInvDueAmount = origInv ? origInv.dueAmount : 0;
     let updatedInvPaidAmount = origInv ? origInv.paidAmount : 0;
     let updatedInvStatus: InvoiceStatus = origInv?.status || 'PAID';
+    let nextSaleInvoices = currentSales;
 
     if (origInv) {
       const updatedAllReturns = [...existingReturnsForInvoice, newReturn];
@@ -7822,44 +8125,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? 'PARTIAL'
             : 'DUE';
 
-      setSaleInvoices(prevInvoices =>
-        prevInvoices.map(inv => {
-          if (inv.id !== origInv.id) return inv;
-          return {
-            ...inv,
-            originalGrandTotal: inv.originalGrandTotal ?? inv.grandTotal,
-            subtotal: updatedInvSubtotal,
-            grandTotal: updatedInvGrandTotal,
-            paidAmount: updatedInvPaidAmount,
-            dueAmount: updatedInvDueAmount,
-            returnedAmount: newReturnedAmount,
-            returnStatus: isFull ? 'FULL' : 'PARTIAL',
-            status: updatedInvStatus,
-          };
-        })
-      );
+      nextSaleInvoices = currentSales.map(inv => {
+        if (inv.id !== origInv.id) return inv;
+        return {
+          ...inv,
+          originalGrandTotal: inv.originalGrandTotal ?? inv.grandTotal,
+          subtotal: updatedInvSubtotal,
+          grandTotal: updatedInvGrandTotal,
+          paidAmount: updatedInvPaidAmount,
+          dueAmount: updatedInvDueAmount,
+          returnedAmount: newReturnedAmount,
+          returnStatus: isFull ? 'FULL' : 'PARTIAL',
+          status: updatedInvStatus,
+        };
+      });
+      setSaleInvoices(nextSaleInvoices);
     }
 
     // 5. Deduct ONLY actual cash refund from wallet
+    let nextWallets = currentWallets;
     if (cashRefunded > 0 && returnData.refundWalletId) {
-      setWallets(prevWallets =>
-        prevWallets.map(w => {
-          if (w.id === returnData.refundWalletId) {
-            return {
-              ...w,
-              balance: Math.max(0, Number((w.balance - cashRefunded).toFixed(2))),
-            };
-          }
-          return w;
-        })
-      );
+      nextWallets = currentWallets.map(w => {
+        if (w.id === returnData.refundWalletId) {
+          return {
+            ...w,
+            balance: Math.max(0, Number((w.balance - cashRefunded).toFixed(2))),
+          };
+        }
+        return w;
+      });
+      setWallets(nextWallets);
     }
 
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
-
-    // 6. Update original Invoice #'s SALE DayBook entry in-place to post-return Cash In total,
-    //    and log SALE_RETURN with amount 0 so Cash Out is NEVER increased on product returns.
+    // 6. Update DayBook entries synchronously
     const resolvedSaleWalletId =
       updatedInvPaidAmount > 0 && origInv?.walletId && origInv.walletId !== 'due' && origInv.walletId !== 'credit'
         ? origInv.walletId
@@ -7868,7 +8166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : 'due';
     const resolvedSaleWalletName =
       updatedInvPaidAmount > 0
-        ? (wallets.find(w => w.id === resolvedSaleWalletId)?.name || origInv?.walletName || 'Cash')
+        ? (currentWallets.find(w => w.id === resolvedSaleWalletId)?.name || origInv?.walletName || 'Cash')
         : 'Credit / বাকি';
     const updatedSaleRemarks = origInv
       ? updatedInvPaidAmount > 0
@@ -7906,63 +8204,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         d.voucherNo === origInv.invoiceNumber ||
         d.referenceNo === origInv.invoiceNumber);
 
-    const extraOrigSaleDbIds = origInv ? dayBookEntries.filter(isLinkedOrigSaleDb).slice(1).map(d => d.id) : [];
+    const extraOrigSaleDbIds = origInv ? currentDayBook.filter(isLinkedOrigSaleDb).slice(1).map(d => d.id) : [];
     if (extraOrigSaleDbIds.length > 0) {
       recordDeletedTombstones('dayBookEntries', extraOrigSaleDbIds);
     }
 
-    setDayBookEntries(prev => {
-      let nextEntries = prev;
-      if (origInv) {
-        const firstIdx = prev.findIndex(isLinkedOrigSaleDb);
-        if (firstIdx >= 0) {
-          const primaryId = prev[firstIdx].id;
-          nextEntries = prev
-            .filter(d => !isLinkedOrigSaleDb(d) || d.id === primaryId)
-            .map(d =>
-              d.id === primaryId
-                ? {
-                    ...d,
-                    referenceId: origInv.id,
-                    voucherNo: origInv.invoiceNumber,
-                    referenceNo: origInv.invoiceNumber,
-                    amount: updatedInvPaidAmount,
-                    walletId:
-                      updatedInvPaidAmount > 0 && d.walletId && d.walletId !== 'due' && d.walletId !== 'credit'
-                        ? d.walletId
-                        : resolvedSaleWalletId,
-                    walletName:
-                      updatedInvPaidAmount > 0 && d.walletName && d.walletName !== 'Credit / বাকি'
-                        ? d.walletName
-                        : resolvedSaleWalletName,
-                    remarks: updatedSaleRemarks,
-                  }
-                : d
-            );
-        } else {
-          const synthSaleEntry: DayBookEntry = {
-            id: `db-sale-${origInv.id}`,
-            voucherNo: origInv.invoiceNumber,
-            date: origInv.date,
-            type: 'SALE',
-            flow: 'IN',
-            partyId: origInv.customerId,
-            partyName: origInv.customerName,
-            partyType: 'CUSTOMER',
-            amount: updatedInvPaidAmount,
-            walletId: resolvedSaleWalletId,
-            walletName: resolvedSaleWalletName,
-            referenceId: origInv.id,
-            referenceNo: origInv.invoiceNumber,
-            remarks: updatedSaleRemarks,
-            createdBy: origInv.cashierName || currentUser?.id || 'usr-1',
-            createdAt: origInv.createdAt || fullTimeStamp,
-          };
-          nextEntries = [synthSaleEntry, ...prev];
-        }
+    let nextDayBookEntries = currentDayBook;
+    if (origInv) {
+      const firstIdx = currentDayBook.findIndex(isLinkedOrigSaleDb);
+      if (firstIdx >= 0) {
+        const primaryId = currentDayBook[firstIdx].id;
+        nextDayBookEntries = currentDayBook
+          .filter(d => !isLinkedOrigSaleDb(d) || d.id === primaryId)
+          .map(d =>
+            d.id === primaryId
+              ? {
+                  ...d,
+                  referenceId: origInv.id,
+                  voucherNo: origInv.invoiceNumber,
+                  referenceNo: origInv.invoiceNumber,
+                  amount: updatedInvPaidAmount,
+                  walletId:
+                    updatedInvPaidAmount > 0 && d.walletId && d.walletId !== 'due' && d.walletId !== 'credit'
+                      ? d.walletId
+                      : resolvedSaleWalletId,
+                  walletName:
+                    updatedInvPaidAmount > 0 && d.walletName && d.walletName !== 'Credit / বাকি'
+                      ? d.walletName
+                      : resolvedSaleWalletName,
+                  remarks: updatedSaleRemarks,
+                }
+              : d
+          );
+      } else {
+        const synthSaleEntry: DayBookEntry = {
+          id: `db-sale-${origInv.id}`,
+          voucherNo: origInv.invoiceNumber,
+          date: origInv.date,
+          type: 'SALE',
+          flow: 'IN',
+          partyId: origInv.customerId,
+          partyName: origInv.customerName,
+          partyType: 'CUSTOMER',
+          amount: updatedInvPaidAmount,
+          walletId: resolvedSaleWalletId,
+          walletName: resolvedSaleWalletName,
+          referenceId: origInv.id,
+          referenceNo: origInv.invoiceNumber,
+          remarks: updatedSaleRemarks,
+          createdBy: origInv.cashierName || currentUser?.id || 'usr-1',
+          createdAt: origInv.createdAt || fullTimeStamp,
+        };
+        nextDayBookEntries = [synthSaleEntry, ...currentDayBook];
       }
-      return [dbEntry, ...nextEntries];
-    });
+    }
+    const nextDayBook = [dbEntry, ...nextDayBookEntries];
+    setDayBookEntries(nextDayBook);
 
     logActivity({
       actionType: 'USER_ACTION',
@@ -7973,7 +8270,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetName: `Sale Return #${returnNum}`,
     });
 
-    setSaleReturns(prev => [newReturn, ...prev]);
+    const nextSaleReturns = [newReturn, ...currentReturns];
+    setSaleReturns(nextSaleReturns);
+
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        parties: nextParties,
+        installmentSchemes: nextSchemes,
+        saleInvoices: nextSaleInvoices,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        saleReturns: nextSaleReturns,
+        deletedEntityIds: deletedEntityIdsRef.current,
+        activityLogs: activityLogsRef.current,
+      },
+      [
+        'products',
+        'parties',
+        'installmentSchemes',
+        'saleInvoices',
+        'wallets',
+        'dayBookEntries',
+        'saleReturns',
+        'deletedEntityIds',
+        'activityLogs',
+      ]
+    );
+
     showToast(
       language === 'bn'
         ? `বিক্রয় রিটার্ন ${returnNum} সফল! স্টক ও বিল আপডেট হয়েছে${dueAdjusted > 0 ? ` • পাওনা (Receivable) কমেছে ৳${dueAdjusted.toLocaleString()}` : ''}${cashRefunded > 0 ? ` • ক্যাশ রিফান্ড ৳${cashRefunded.toLocaleString()}` : ''}।`
@@ -7984,118 +8308,125 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteSaleReturn = (returnIdOrNum: string) => {
-    const targetReturn = saleReturns.find(r => r.id === returnIdOrNum || r.returnNumber === returnIdOrNum);
+    const currentReturns = saleReturnsRef.current;
+    const targetReturn = currentReturns.find(r => r.id === returnIdOrNum || r.returnNumber === returnIdOrNum);
     if (!targetReturn) return;
 
-    // 1. Revert product stocks AND batches (subtract what was returned in base units)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const retItems = targetReturn.items.filter(i => i.productId === prod.id);
-        if (retItems.length > 0) {
-          const totalRetBaseQty = retItems.reduce(
-            (sum, i) =>
-              sum +
-              getBaseQuantity(
-                {
-                  quantity: i.returnQuantity,
-                  unit: i.unit,
-                  conversionFactor: i.conversionFactor,
-                  baseQuantity: i.baseQuantity,
-                },
-                prod
-              ),
-            0
-          );
+    const currentProducts = productsRef.current;
+    const currentSales = saleInvoicesRef.current;
+    const currentParties = partiesRef.current;
+    const currentSchemes = installmentSchemesRef.current;
+    const currentWallets = walletsRef.current;
+    const currentDayBook = dayBookEntriesRef.current;
 
-          let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
-          if (updatedBatches && updatedBatches.length > 0) {
-            retItems.forEach(retItem => {
-              let remToDeduct = getBaseQuantity(
-                {
-                  quantity: retItem.returnQuantity,
-                  unit: retItem.unit,
-                  conversionFactor: retItem.conversionFactor,
-                  baseQuantity: retItem.baseQuantity,
-                },
-                prod
-              );
-              if (retItem.batchNumber) {
-                const idx = updatedBatches!.findIndex(b => b.batchNumber === retItem.batchNumber);
-                if (idx >= 0 && remToDeduct > 0) {
-                  const take = Math.min(Number(updatedBatches![idx].stock || 0), remToDeduct);
-                  updatedBatches![idx].stock = Math.max(0, Number((Number(updatedBatches![idx].stock || 0) - take).toFixed(4)));
-                  remToDeduct = Number((remToDeduct - take).toFixed(4));
-                }
+    // 1. Revert product stocks AND batches
+    const nextProducts = currentProducts.map(prod => {
+      const retItems = targetReturn.items.filter(i => i.productId === prod.id);
+      if (retItems.length > 0) {
+        const totalRetBaseQty = retItems.reduce(
+          (sum, i) =>
+            sum +
+            getBaseQuantity(
+              {
+                quantity: i.returnQuantity,
+                unit: i.unit,
+                conversionFactor: i.conversionFactor,
+                baseQuantity: i.baseQuantity,
+              },
+              prod
+            ),
+          0
+        );
+
+        let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
+        if (updatedBatches && updatedBatches.length > 0) {
+          retItems.forEach(retItem => {
+            let remToDeduct = getBaseQuantity(
+              {
+                quantity: retItem.returnQuantity,
+                unit: retItem.unit,
+                conversionFactor: retItem.conversionFactor,
+                baseQuantity: retItem.baseQuantity,
+              },
+              prod
+            );
+            if (retItem.batchNumber) {
+              const idx = updatedBatches!.findIndex(b => b.batchNumber === retItem.batchNumber);
+              if (idx >= 0 && remToDeduct > 0) {
+                const take = Math.min(Number(updatedBatches![idx].stock || 0), remToDeduct);
+                updatedBatches![idx].stock = Math.max(0, Number((Number(updatedBatches![idx].stock || 0) - take).toFixed(4)));
+                remToDeduct = Number((remToDeduct - take).toFixed(4));
               }
-              for (let i = 0; i < updatedBatches!.length && remToDeduct > 0; i++) {
-                const avail = Number(updatedBatches![i].stock || 0);
-                if (avail > 0) {
-                  const take = Math.min(avail, remToDeduct);
-                  updatedBatches![i].stock = Math.max(0, Number((avail - take).toFixed(4)));
-                  remToDeduct = Number((remToDeduct - take).toFixed(4));
-                }
+            }
+            for (let i = 0; i < updatedBatches!.length && remToDeduct > 0; i++) {
+              const avail = Number(updatedBatches![i].stock || 0);
+              if (avail > 0) {
+                const take = Math.min(avail, remToDeduct);
+                updatedBatches![i].stock = Math.max(0, Number((avail - take).toFixed(4)));
+                remToDeduct = Number((remToDeduct - take).toFixed(4));
               }
-            });
-          }
-
-          const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
-
-          return {
-            ...prod,
-            stock: Math.max(0, Number((prod.stock - totalRetBaseQty).toFixed(4))),
-            ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
-          };
+            }
+          });
         }
-        return prod;
-      })
-    );
 
-    const targetOrigInv = saleInvoices.find(
+        const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
+        activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
+
+        return {
+          ...prod,
+          stock: Math.max(0, Number((prod.stock - totalRetBaseQty).toFixed(4))),
+          ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
+        };
+      }
+      return prod;
+    });
+    setProducts(nextProducts);
+
+    const targetOrigInv = currentSales.find(
       inv => inv.id === targetReturn.invoiceId || inv.invoiceNumber === targetReturn.originalInvoiceNumber
     );
     const hasActiveOrigInv = Boolean(targetOrigInv);
 
-    // 2. Revert Customer Balance (ONLY if original invoice is still active; otherwise invoice deletion already cleared due)
+    // 2. Revert Customer Balance
+    let nextParties = currentParties;
     const partyDueToRestore = Number(targetReturn.partyDueReduced || 0);
     if (hasActiveOrigInv && partyDueToRestore > 0 && targetReturn.customerId && targetReturn.customerId !== 'walk-in') {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === targetReturn.customerId) {
-            return {
-              ...p,
-              currentBalance: Number((p.currentBalance + partyDueToRestore).toFixed(2)),
-            };
-          }
-          return p;
-        })
-      );
+      nextParties = currentParties.map(p => {
+        if (p.id === targetReturn.customerId) {
+          return {
+            ...p,
+            currentBalance: Number((p.currentBalance + partyDueToRestore).toFixed(2)),
+          };
+        }
+        return p;
+      });
+      setParties(nextParties);
     }
 
-    // 3. Revert Linked EMI Scheme (if applicable and original invoice still exists)
+    // 3. Revert Linked EMI Scheme
+    let nextSchemes = currentSchemes;
     const emiDueToRestore = Number(targetReturn.emiDueReduced || 0);
     if (hasActiveOrigInv && emiDueToRestore > 0 && targetOrigInv) {
-      setInstallmentSchemes(prevSchemes =>
-        prevSchemes.map(s => {
-          if (
-            (targetOrigInv.installmentPlanId && s.id === targetOrigInv.installmentPlanId) ||
-            s.invoiceId === targetOrigInv.id
-          ) {
-            const newRemaining = Number((s.remainingBalance + emiDueToRestore).toFixed(2));
-            return {
-              ...s,
-              remainingBalance: newRemaining,
-              totalPayable: Number((s.totalPayable + emiDueToRestore).toFixed(2)),
-              status: newRemaining > 0 ? 'ACTIVE' : s.status,
-            };
-          }
-          return s;
-        })
-      );
+      nextSchemes = currentSchemes.map(s => {
+        if (
+          (targetOrigInv.installmentPlanId && s.id === targetOrigInv.installmentPlanId) ||
+          s.invoiceId === targetOrigInv.id
+        ) {
+          const newRemaining = Number((s.remainingBalance + emiDueToRestore).toFixed(2));
+          return {
+            ...s,
+            remainingBalance: newRemaining,
+            totalPayable: Number((s.totalPayable + emiDueToRestore).toFixed(2)),
+            status: newRemaining > 0 ? 'ACTIVE' : s.status,
+          };
+        }
+        return s;
+      });
+      setInstallmentSchemes(nextSchemes);
     }
 
-    // 4. Revert Original Sale Invoice amounts, due & status
+    // 4. Revert Original Sale Invoice
     const grandDelta = Number(targetReturn.invoiceGrandTotalDelta ?? 0);
     const subDelta = Number(targetReturn.invoiceSubtotalDelta ?? 0);
     const paidDelta = Number(targetReturn.invoicePaidDelta ?? 0);
@@ -8103,9 +8434,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let restoredInvPaid = targetOrigInv ? targetOrigInv.paidAmount : 0;
     let restoredInvGrand = targetOrigInv ? targetOrigInv.grandTotal : 0;
     let restoredInvDue = targetOrigInv ? targetOrigInv.dueAmount : 0;
+    let nextSaleInvoices = currentSales;
 
     if (hasActiveOrigInv && targetOrigInv && (grandDelta > 0 || subDelta > 0 || paidDelta > 0 || dueDelta > 0)) {
-      const remainingReturnsCount = saleReturns.filter(
+      const remainingReturnsCount = currentReturns.filter(
         r => (r.invoiceId === targetOrigInv.id || r.originalInvoiceNumber === targetOrigInv.invoiceNumber) && r.id !== targetReturn.id
       ).length;
 
@@ -8113,32 +8445,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       restoredInvPaid = Number((targetOrigInv.paidAmount + paidDelta).toFixed(2));
       restoredInvDue = Number((targetOrigInv.dueAmount + dueDelta).toFixed(2));
 
-      setSaleInvoices(prevInvoices =>
-        prevInvoices.map(inv => {
-          if (inv.id !== targetOrigInv.id) return inv;
-          const restoredGrand = Number((inv.grandTotal + grandDelta).toFixed(2));
-          const restoredSub = Number((inv.subtotal + subDelta).toFixed(2));
-          const restoredPaid = Number((inv.paidAmount + paidDelta).toFixed(2));
-          const restoredDue = Number((inv.dueAmount + dueDelta).toFixed(2));
-          const restoredReturnedAmt = Math.max(0, Number(((inv.returnedAmount || 0) - targetReturn.totalRefund).toFixed(2)));
-          const restoredStatus: InvoiceStatus =
-            restoredDue <= 0 ? 'PAID' : restoredPaid > 0 ? 'PARTIAL' : 'DUE';
+      nextSaleInvoices = currentSales.map(inv => {
+        if (inv.id !== targetOrigInv.id) return inv;
+        const restoredGrand = Number((inv.grandTotal + grandDelta).toFixed(2));
+        const restoredSub = Number((inv.subtotal + subDelta).toFixed(2));
+        const restoredPaid = Number((inv.paidAmount + paidDelta).toFixed(2));
+        const restoredDue = Number((inv.dueAmount + dueDelta).toFixed(2));
+        const restoredReturnedAmt = Math.max(0, Number(((inv.returnedAmount || 0) - targetReturn.totalRefund).toFixed(2)));
+        const restoredStatus: InvoiceStatus =
+          restoredDue <= 0 ? 'PAID' : restoredPaid > 0 ? 'PARTIAL' : 'DUE';
 
-          return {
-            ...inv,
-            subtotal: restoredSub,
-            grandTotal: restoredGrand,
-            paidAmount: restoredPaid,
-            dueAmount: restoredDue,
-            returnedAmount: restoredReturnedAmt,
-            returnStatus: remainingReturnsCount === 0 || restoredReturnedAmt <= 0 ? 'NONE' : 'PARTIAL',
-            status: restoredStatus,
-          };
-        })
-      );
+        return {
+          ...inv,
+          subtotal: restoredSub,
+          grandTotal: restoredGrand,
+          paidAmount: restoredPaid,
+          dueAmount: restoredDue,
+          returnedAmount: restoredReturnedAmt,
+          returnStatus: remainingReturnsCount === 0 || restoredReturnedAmt <= 0 ? 'NONE' : 'PARTIAL',
+          status: restoredStatus,
+        };
+      });
+      setSaleInvoices(nextSaleInvoices);
     }
 
-    // 5. Revert wallet balance ONLY if original invoice still exists (if invoice was deleted, NEVER resurrect its cash into Cash In Hand!)
+    // 5. Revert wallet balance
+    let nextWallets = currentWallets;
     const cashToRevert =
       targetReturn.cashRefunded !== undefined ? Number(targetReturn.cashRefunded) : Number(targetReturn.totalRefund || 0);
     if (
@@ -8147,25 +8479,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetReturn.refundWalletId &&
       !NON_CASH_WALLET_IDS.has(String(targetReturn.refundWalletId).toLowerCase())
     ) {
-      setWallets(prevWallets =>
-        creditAmountToWallets(prevWallets, cashToRevert, targetReturn.refundWalletId, targetReturn.refundWalletName)
-      );
+      nextWallets = creditAmountToWallets(currentWallets, cashToRevert, targetReturn.refundWalletId, targetReturn.refundWalletName);
+      setWallets(nextWallets);
     }
 
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
-
-    const removedDayBookIds = dayBookEntries
+    const removedDayBookIds = currentDayBook
       .filter(db => db.voucherNo === targetReturn.returnNumber)
       .map(db => db.id);
     if (removedDayBookIds.length > 0) {
       recordDeletedTombstones('dayBookEntries', removedDayBookIds);
     }
 
-    setDayBookEntries(prev => {
-      const withoutReturn = prev.filter(db => db.voucherNo !== targetReturn.returnNumber);
-      if (!targetOrigInv) return withoutReturn;
-
+    const withoutReturn = currentDayBook.filter(db => db.voucherNo !== targetReturn.returnNumber);
+    let nextDayBook = withoutReturn;
+    if (targetOrigInv) {
       const restoredWalletId =
         restoredInvPaid > 0
           ? targetOrigInv.walletId && targetOrigInv.walletId !== 'due' && targetOrigInv.walletId !== 'credit'
@@ -8174,14 +8501,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : 'due';
       const restoredWalletName =
         restoredInvPaid > 0
-          ? (wallets.find(w => w.id === restoredWalletId)?.name || targetOrigInv.walletName || 'Cash')
+          ? (currentWallets.find(w => w.id === restoredWalletId)?.name || targetOrigInv.walletName || 'Cash')
           : 'Credit / বাকি';
       const restoredRemarks =
         restoredInvPaid > 0
           ? `POS Sale receipt from ${targetOrigInv.customerName} (Total: ৳${restoredInvGrand.toLocaleString()}, Received: ৳${restoredInvPaid.toLocaleString()}${restoredInvDue > 0 ? `, Due: ৳${restoredInvDue.toLocaleString()}` : ''})`
           : `Credit Sale / বাকি বিক্রয় to ${targetOrigInv.customerName} (Total: ৳${restoredInvGrand.toLocaleString()}, Due: ৳${restoredInvDue.toLocaleString()})`;
 
-      return withoutReturn.map(db =>
+      nextDayBook = withoutReturn.map(db =>
         db.type === 'SALE' &&
         (db.referenceId === targetOrigInv.id ||
           db.id === `db-sale-${targetOrigInv.id}` ||
@@ -8202,13 +8529,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
           : db
       );
-    });
+    }
+    setDayBookEntries(nextDayBook);
 
-    setSaleReturns(prev => prev.filter(r => r.id !== targetReturn.id && r.returnNumber !== targetReturn.returnNumber));
+    const nextSaleReturns = currentReturns.filter(r => r.id !== targetReturn.id && r.returnNumber !== targetReturn.returnNumber);
+    setSaleReturns(nextSaleReturns);
     recordDeletedTombstones('saleReturns', [targetReturn.id, targetReturn.returnNumber]);
 
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
+      commitAndSyncState(
+        {
+          products: nextProducts,
+          parties: nextParties,
+          installmentSchemes: nextSchemes,
+          saleInvoices: nextSaleInvoices,
+          wallets: nextWallets,
+          dayBookEntries: nextDayBook,
+          saleReturns: nextSaleReturns,
+          deletedEntityIds: deletedEntityIdsRef.current,
+        },
+        ['products', 'parties', 'installmentSchemes', 'saleInvoices', 'wallets', 'dayBookEntries', 'saleReturns', 'deletedEntityIds']
+      );
       archiveAdminDeletion([
         {
           entityType: 'SALE_RETURN',
@@ -8239,6 +8581,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetName: `Sale Return #${targetReturn.returnNumber}`,
     });
 
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        parties: nextParties,
+        installmentSchemes: nextSchemes,
+        saleInvoices: nextSaleInvoices,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        saleReturns: nextSaleReturns,
+        deletedEntityIds: deletedEntityIdsRef.current,
+        activityLogs: activityLogsRef.current,
+      },
+      ['products', 'parties', 'installmentSchemes', 'saleInvoices', 'wallets', 'dayBookEntries', 'saleReturns', 'deletedEntityIds', 'activityLogs']
+    );
+
     showToast(
       language === 'bn'
         ? `ফেরত চালান ${targetReturn.returnNumber} (${nowStr}) ডিলিট করা হয়েছে এবং স্টক, বিল ও বকেয়া পুনরুদ্ধার হয়েছে।`
@@ -8254,9 +8611,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     date: string;
     remarks: string;
   }): boolean => {
-    const party = parties.find(p => p.id === data.partyId);
-    const wallet = wallets.find(w => w.id === data.walletId);
-    const voucherNo = `REC-2026-${500 + dayBookEntries.length + 1}`;
+    const currentParties = partiesRef.current;
+    const currentWallets = walletsRef.current;
+    const currentDayBook = dayBookEntriesRef.current;
+    const party = currentParties.find(p => p.id === data.partyId);
+    const wallet = currentWallets.find(w => w.id === data.walletId);
+    const voucherNo = `REC-2026-${500 + currentDayBook.length + 1}`;
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
 
     if (!party) {
@@ -8272,8 +8632,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    // Customer due ceiling check (Customer balance or total due)
-    const maxDueAllowed = Math.max(Number(party.currentBalance || 0), getCustomerTotalDue(party, installmentSchemes));
+    const maxDueAllowed = Math.max(Number(party.currentBalance || 0), getCustomerTotalDue(party, installmentSchemesRef.current));
 
     if (maxDueAllowed <= 0) {
       showToast(
@@ -8296,30 +8655,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     // 1. Decrease customer balance
-    setParties(prev =>
-      prev.map(p => {
-        if (p.id === data.partyId) {
-          return {
-            ...p,
-            currentBalance: Math.max(0, p.currentBalance - data.amount),
-          };
-        }
-        return p;
-      })
-    );
+    const nextParties = currentParties.map(p => {
+      if (p.id === data.partyId) {
+        return {
+          ...p,
+          currentBalance: Math.max(0, p.currentBalance - data.amount),
+        };
+      }
+      return p;
+    });
+    setParties(nextParties);
 
     // 2. Increase wallet
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === data.walletId) {
-          return {
-            ...w,
-            balance: w.balance + data.amount,
-          };
-        }
-        return w;
-      })
-    );
+    const nextWallets = currentWallets.map(w => {
+      if (w.id === data.walletId) {
+        return {
+          ...w,
+          balance: Number((w.balance + data.amount).toFixed(2)),
+        };
+      }
+      return w;
+    });
+    setWallets(nextWallets);
 
     // 3. Day book log
     const entry: DayBookEntry = {
@@ -8339,7 +8696,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${data.date} ${nowTime}`,
     };
-    setDayBookEntries(prev => [entry, ...prev]);
+    const nextDayBook = [entry, ...currentDayBook];
+    setDayBookEntries(nextDayBook);
+
+    commitAndSyncState(
+      {
+        parties: nextParties,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+      },
+      ['parties', 'wallets', 'dayBookEntries']
+    );
 
     const remainingDue = Math.max(0, (party?.currentBalance || 0) - data.amount);
 
@@ -8362,7 +8729,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     // Auto SMS on Payment In
-    if (smsConfig.enabled && smsConfig.autoSendOnPaymentIn && party && party.phone) {
+    if (smsConfigRef.current.enabled && smsConfigRef.current.autoSendOnPaymentIn && party && party.phone) {
       sendPaymentInSms(party, data.amount, remainingDue, voucherNo).catch(err => console.warn('Payment In SMS trigger error:', err));
     }
 
@@ -8735,14 +9102,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date?: string;
     }
   ): PurchaseInvoice | null => {
-    const oldInv = purchaseInvoices.find(p => p.id === invoiceId);
+    const oldInv = purchaseInvoicesRef.current.find(p => p.id === invoiceId);
     if (!oldInv) {
       showToast(language === 'bn' ? 'ক্রয় চালানটি খুঁজে পাওয়া যায়নি!' : 'Purchase bill not found!', 'error');
       return null;
     }
 
     const rawBillNum = data.billNumber?.trim() || data.supplierInvoiceNo?.trim() || oldInv.billNumber;
-    const otherPurchases = purchaseInvoices.filter(p => p.id !== invoiceId);
+    const otherPurchases = purchaseInvoicesRef.current.filter(p => p.id !== invoiceId);
     const duplicateBill = checkDuplicatePurchaseInvoice(rawBillNum, otherPurchases);
     if (duplicateBill) {
       showToast(
@@ -8772,7 +9139,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const effectivePaymentMethod: PaymentMethod =
       effectivePaidAmount <= 0 && effectiveDueAmount > 0 ? 'DUE' : data.paymentMethod;
     const selectedWallet =
-      effectivePaidAmount > 0 ? (wallets.find(w => w.id === data.walletId) || wallets[0]) : undefined;
+      effectivePaidAmount > 0 ? (walletsRef.current.find(w => w.id === data.walletId) || walletsRef.current[0]) : undefined;
 
     // Validate wallet balance accounting for refund from oldInv if same wallet
     if (effectivePaidAmount > 0) {
@@ -8845,173 +9212,179 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
     };
 
+    const syncOverrides: Record<string, any> = {};
+    const changedKeys: string[] = ['products', 'dayBookEntries', 'purchaseInvoices'];
+
     // 1. Reconcile product stock & batches in a single atomic pass (revert oldInv, then apply updated items)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const oldBoughtItems = oldInv.items.filter(i => i.productId === prod.id);
-        const newBoughtItems = data.items.filter(i => i.productId === prod.id);
-        if (oldBoughtItems.length === 0 && newBoughtItems.length === 0) return prod;
+    const nextProducts = productsRef.current.map(prod => {
+      const oldBoughtItems = oldInv.items.filter(i => i.productId === prod.id);
+      const newBoughtItems = data.items.filter(i => i.productId === prod.id);
+      if (oldBoughtItems.length === 0 && newBoughtItems.length === 0) return prod;
 
-        let workingBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : [];
-        let newTotalStock = Number(prod.stock || 0);
+      let workingBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : [];
+      let newTotalStock = Number(prod.stock || 0);
 
-        // Step A: Revert old purchase invoice quantities & batch entries
-        if (oldBoughtItems.length > 0) {
-          const totalOldBaseQty = oldBoughtItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
-          if (workingBatches.length > 0) {
-            let remainingToDeduct = totalOldBaseQty;
-            workingBatches = workingBatches
-              .map(b => {
-                const matchesOldRef =
-                  b.purchaseInvoiceNo === oldInv.billNumber ||
-                  (oldInv.supplierInvoiceNo && b.purchaseInvoiceNo === oldInv.supplierInvoiceNo);
-                if (matchesOldRef && remainingToDeduct > 0) {
-                  const take = Math.min(b.stock, remainingToDeduct);
+      // Step A: Revert old purchase invoice quantities & batch entries
+      if (oldBoughtItems.length > 0) {
+        const totalOldBaseQty = oldBoughtItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
+        if (workingBatches.length > 0) {
+          let remainingToDeduct = totalOldBaseQty;
+          workingBatches = workingBatches
+            .map(b => {
+              const matchesOldRef =
+                b.purchaseInvoiceNo === oldInv.billNumber ||
+                (oldInv.supplierInvoiceNo && b.purchaseInvoiceNo === oldInv.supplierInvoiceNo);
+              if (matchesOldRef && remainingToDeduct > 0) {
+                const take = Math.min(b.stock, remainingToDeduct);
+                remainingToDeduct = Number((remainingToDeduct - take).toFixed(4));
+                return {
+                  ...b,
+                  stock: Math.max(0, Number((b.stock - take).toFixed(4))),
+                };
+              }
+              return b;
+            })
+            .filter(
+              b =>
+                b.stock > 0 ||
+                (b.purchaseInvoiceNo !== oldInv.billNumber &&
+                  (!oldInv.supplierInvoiceNo || b.purchaseInvoiceNo !== oldInv.supplierInvoiceNo))
+            );
+
+          // If some old qty belonged to a merged batch that didn't match billNumber directly
+          if (remainingToDeduct > 1e-6) {
+            for (const oldIt of oldBoughtItems) {
+              if (remainingToDeduct <= 1e-6) break;
+              const oldBNum = oldIt.batchNumber?.trim().toLowerCase();
+              if (oldBNum) {
+                const bIdx = workingBatches.findIndex(
+                  b => b.batchNumber.trim().toLowerCase() === oldBNum && (b.expDate || '') === (oldIt.expDate || '')
+                );
+                if (bIdx >= 0 && workingBatches[bIdx].stock > 0) {
+                  const take = Math.min(workingBatches[bIdx].stock, remainingToDeduct);
+                  workingBatches[bIdx].stock = Math.max(0, Number((workingBatches[bIdx].stock - take).toFixed(4)));
                   remainingToDeduct = Number((remainingToDeduct - take).toFixed(4));
-                  return {
-                    ...b,
-                    stock: Math.max(0, Number((b.stock - take).toFixed(4))),
-                  };
-                }
-                return b;
-              })
-              .filter(
-                b =>
-                  b.stock > 0 ||
-                  (b.purchaseInvoiceNo !== oldInv.billNumber &&
-                    (!oldInv.supplierInvoiceNo || b.purchaseInvoiceNo !== oldInv.supplierInvoiceNo))
-              );
-
-            // If some old qty belonged to a merged batch that didn't match billNumber directly
-            if (remainingToDeduct > 1e-6) {
-              for (const oldIt of oldBoughtItems) {
-                if (remainingToDeduct <= 1e-6) break;
-                const oldBNum = oldIt.batchNumber?.trim().toLowerCase();
-                if (oldBNum) {
-                  const bIdx = workingBatches.findIndex(
-                    b => b.batchNumber.trim().toLowerCase() === oldBNum && (b.expDate || '') === (oldIt.expDate || '')
-                  );
-                  if (bIdx >= 0 && workingBatches[bIdx].stock > 0) {
-                    const take = Math.min(workingBatches[bIdx].stock, remainingToDeduct);
-                    workingBatches[bIdx].stock = Math.max(0, Number((workingBatches[bIdx].stock - take).toFixed(4)));
-                    remainingToDeduct = Number((remainingToDeduct - take).toFixed(4));
-                  }
                 }
               }
             }
           }
-          newTotalStock = Math.max(0, Number((newTotalStock - totalOldBaseQty).toFixed(4)));
+        }
+        newTotalStock = Math.max(0, Number((newTotalStock - totalOldBaseQty).toFixed(4)));
+      }
+
+      // Step B: Apply new/edited purchase items
+      let latestBasePurchasePrice = prod.purchasePrice;
+      let latestBatchNumber = prod.batchNumber || '';
+      let latestBatchExp = prod.expDate || '';
+
+      if (newBoughtItems.length > 0) {
+        if (workingBatches.length === 0 && newTotalStock > 0) {
+          workingBatches.push({
+            id: `batch-init-${prod.id}`,
+            batchNumber: prod.batchNumber || 'INIT-BATCH',
+            expDate: prod.expDate || '',
+            purchaseDate: prod.createdAt || purDate,
+            purchaseInvoiceNo: 'INIT-STOCK',
+            purchasePrice: prod.purchasePrice || 0,
+            salesPrice: prod.salesPrice || 0,
+            stock: newTotalStock,
+            initialStock: newTotalStock,
+            createdAt: prod.createdAt || `${purDate} ${nowTime}`,
+          });
         }
 
-        // Step B: Apply new/edited purchase items
-        let latestBasePurchasePrice = prod.purchasePrice;
-        let latestBatchNumber = prod.batchNumber || '';
-        let latestBatchExp = prod.expDate || '';
+        for (const itemBought of newBoughtItems) {
+          const factor = getEffectiveConversionFactor(itemBought, prod);
+          const addedBaseQty = getBaseQuantity(itemBought, prod);
+          const basePurchasePrice =
+            Number(itemBought.purchasePrice || 0) > 0
+              ? computeNormalizedItemCost(Number(itemBought.purchasePrice), factor)
+              : prod.purchasePrice;
+          const baseSalesPrice = itemBought.salesPrice
+            ? computeNormalizedItemCost(Number(itemBought.salesPrice), factor)
+            : prod.salesPrice;
 
-        if (newBoughtItems.length > 0) {
-          if (workingBatches.length === 0 && newTotalStock > 0) {
+          const bNum =
+            itemBought.batchNumber ||
+            (itemBought.expDate
+              ? `B-${itemBought.expDate.replace(/-/g, '')}`
+              : prod.batchNumber || `B-${purDate.replace(/-/g, '')}`);
+          const bExp = itemBought.expDate || prod.expDate || '';
+
+          const existingBatchIdx = workingBatches.findIndex(
+            b => b.batchNumber.trim().toLowerCase() === bNum.trim().toLowerCase() && (b.expDate || '') === bExp
+          );
+
+          if (existingBatchIdx >= 0) {
+            workingBatches[existingBatchIdx] = {
+              ...workingBatches[existingBatchIdx],
+              stock: Number((workingBatches[existingBatchIdx].stock + addedBaseQty).toFixed(4)),
+              purchasePrice: basePurchasePrice || workingBatches[existingBatchIdx].purchasePrice,
+              purchaseDate: purDate,
+              purchaseInvoiceNo: billNum,
+              supplierName: data.supplierName,
+              supplierId: data.supplierId,
+            };
+          } else {
             workingBatches.push({
-              id: `batch-init-${prod.id}`,
-              batchNumber: prod.batchNumber || 'INIT-BATCH',
-              expDate: prod.expDate || '',
-              purchaseDate: prod.createdAt || purDate,
-              purchaseInvoiceNo: 'INIT-STOCK',
-              purchasePrice: prod.purchasePrice || 0,
-              salesPrice: prod.salesPrice || 0,
-              stock: newTotalStock,
-              initialStock: newTotalStock,
-              createdAt: prod.createdAt || `${purDate} ${nowTime}`,
+              id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+              batchNumber: bNum,
+              expDate: bExp,
+              mfgDate: itemBought.mfgDate || '',
+              purchaseDate: purDate,
+              purchaseInvoiceNo: billNum,
+              purchasePrice: basePurchasePrice || prod.purchasePrice,
+              salesPrice: baseSalesPrice,
+              stock: addedBaseQty,
+              initialStock: addedBaseQty,
+              supplierId: data.supplierId,
+              supplierName: data.supplierName,
+              createdAt: `${purDate} ${nowTime}`,
             });
           }
 
-          for (const itemBought of newBoughtItems) {
-            const factor = getEffectiveConversionFactor(itemBought, prod);
-            const addedBaseQty = getBaseQuantity(itemBought, prod);
-            const basePurchasePrice =
-              Number(itemBought.purchasePrice || 0) > 0
-                ? computeNormalizedItemCost(Number(itemBought.purchasePrice), factor)
-                : prod.purchasePrice;
-            const baseSalesPrice = itemBought.salesPrice
-              ? computeNormalizedItemCost(Number(itemBought.salesPrice), factor)
-              : prod.salesPrice;
-
-            const bNum =
-              itemBought.batchNumber ||
-              (itemBought.expDate
-                ? `B-${itemBought.expDate.replace(/-/g, '')}`
-                : prod.batchNumber || `B-${purDate.replace(/-/g, '')}`);
-            const bExp = itemBought.expDate || prod.expDate || '';
-
-            const existingBatchIdx = workingBatches.findIndex(
-              b => b.batchNumber.trim().toLowerCase() === bNum.trim().toLowerCase() && (b.expDate || '') === bExp
-            );
-
-            if (existingBatchIdx >= 0) {
-              workingBatches[existingBatchIdx] = {
-                ...workingBatches[existingBatchIdx],
-                stock: Number((workingBatches[existingBatchIdx].stock + addedBaseQty).toFixed(4)),
-                purchasePrice: basePurchasePrice || workingBatches[existingBatchIdx].purchasePrice,
-                purchaseDate: purDate,
-                purchaseInvoiceNo: billNum,
-                supplierName: data.supplierName,
-                supplierId: data.supplierId,
-              };
-            } else {
-              workingBatches.push({
-                id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-                batchNumber: bNum,
-                expDate: bExp,
-                mfgDate: itemBought.mfgDate || '',
-                purchaseDate: purDate,
-                purchaseInvoiceNo: billNum,
-                purchasePrice: basePurchasePrice || prod.purchasePrice,
-                salesPrice: baseSalesPrice,
-                stock: addedBaseQty,
-                initialStock: addedBaseQty,
-                supplierId: data.supplierId,
-                supplierName: data.supplierName,
-                createdAt: `${purDate} ${nowTime}`,
-              });
-            }
-
-            newTotalStock = Number((newTotalStock + addedBaseQty).toFixed(4));
-            latestBasePurchasePrice = basePurchasePrice || latestBasePurchasePrice;
-            latestBatchNumber = bNum;
-            if (bExp) latestBatchExp = bExp;
-          }
+          newTotalStock = Number((newTotalStock + addedBaseQty).toFixed(4));
+          latestBasePurchasePrice = basePurchasePrice || latestBasePurchasePrice;
+          latestBatchNumber = bNum;
+          if (bExp) latestBatchExp = bExp;
         }
+      }
 
-        const activeBatchesWithExp = workingBatches.filter(b => Number(b.stock) > 0 && b.expDate);
-        activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || latestBatchExp || prod.expDate || '';
+      const activeBatchesWithExp = workingBatches.filter(b => Number(b.stock) > 0 && b.expDate);
+      activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+      const earliestActiveExp = activeBatchesWithExp[0]?.expDate || latestBatchExp || prod.expDate || '';
 
-        return {
-          ...prod,
-          stock: newTotalStock,
-          purchasePrice: latestBasePurchasePrice || prod.purchasePrice,
-          expDate: earliestActiveExp,
-          batchNumber: latestBatchNumber || prod.batchNumber,
-          batches: workingBatches.length > 0 ? workingBatches : undefined,
-        };
-      })
-    );
+      return {
+        ...prod,
+        stock: newTotalStock,
+        purchasePrice: latestBasePurchasePrice || prod.purchasePrice,
+        expDate: earliestActiveExp,
+        batchNumber: latestBatchNumber || prod.batchNumber,
+        batches: workingBatches.length > 0 ? workingBatches : undefined,
+      };
+    });
+    productsRef.current = nextProducts;
+    setProducts(nextProducts);
+    syncOverrides.products = nextProducts;
 
     // 2. Reconcile Supplier Due Balance in a single pass
     const oldAffectsSupplier = Boolean(oldInv.supplierId) && oldInv.dueAmount > 0;
     const newAffectsSupplier = Boolean(data.supplierId) && effectiveDueAmount > 0;
     if (oldAffectsSupplier || newAffectsSupplier) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          let bal = p.currentBalance;
-          if (oldAffectsSupplier && p.id === oldInv.supplierId) {
-            bal = Math.max(0, Number((bal - oldInv.dueAmount).toFixed(2)));
-          }
-          if (newAffectsSupplier && p.id === data.supplierId) {
-            bal = Number((bal + effectiveDueAmount).toFixed(2));
-          }
-          return bal !== p.currentBalance ? { ...p, currentBalance: bal } : p;
-        })
-      );
+      const nextParties = partiesRef.current.map(p => {
+        let bal = p.currentBalance;
+        if (oldAffectsSupplier && p.id === oldInv.supplierId) {
+          bal = Math.max(0, Number((bal - oldInv.dueAmount).toFixed(2)));
+        }
+        if (newAffectsSupplier && p.id === data.supplierId) {
+          bal = Number((bal + effectiveDueAmount).toFixed(2));
+        }
+        return bal !== p.currentBalance ? { ...p, currentBalance: bal } : p;
+      });
+      partiesRef.current = nextParties;
+      setParties(nextParties);
+      syncOverrides.parties = nextParties;
+      changedKeys.push('parties');
     }
 
     // 3. Reconcile Wallet Balance in a single pass (refund old payment, deduct new payment)
@@ -9024,22 +9397,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const newAffectsWallet = effectivePaidAmount > 0 && !isPureCreditPurchase && Boolean(selectedWallet);
 
     if (oldAffectsWallet || newAffectsWallet) {
-      setWallets(prevWallets =>
-        prevWallets.map(w => {
-          let bal = w.balance;
-          if (oldAffectsWallet && w.id === oldInv.walletId) {
-            bal = Number((bal + oldInv.paidAmount).toFixed(2));
-          }
-          if (newAffectsWallet && selectedWallet && w.id === selectedWallet.id) {
-            bal = Math.max(0, Number((bal - effectivePaidAmount).toFixed(2)));
-          }
-          return bal !== w.balance ? { ...w, balance: bal } : w;
-        })
-      );
+      const nextWallets = walletsRef.current.map(w => {
+        let bal = w.balance;
+        if (oldAffectsWallet && w.id === oldInv.walletId) {
+          bal = Number((bal + oldInv.paidAmount).toFixed(2));
+        }
+        if (newAffectsWallet && selectedWallet && w.id === selectedWallet.id) {
+          bal = Math.max(0, Number((bal - effectivePaidAmount).toFixed(2)));
+        }
+        return bal !== w.balance ? { ...w, balance: bal } : w;
+      });
+      walletsRef.current = nextWallets;
+      setWallets(nextWallets);
+      syncOverrides.wallets = nextWallets;
+      changedKeys.push('wallets');
     }
-
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
 
     // 4. Update linked DayBook Entry IN-PLACE & collapse any duplicate entries for this purchase bill
     const updatedDayBookRemarks = data.notes
@@ -9058,72 +9430,84 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         d.voucherNo === billNum ||
         d.referenceNo === billNum);
 
-    const matchingPurDbEntries = dayBookEntries.filter(isPurchaseDayBookMatch);
+    const matchingPurDbEntries = dayBookEntriesRef.current.filter(isPurchaseDayBookMatch);
     const extraPurDbIds = matchingPurDbEntries.slice(1).map(d => d.id);
     if (extraPurDbIds.length > 0) {
       recordDeletedTombstones('dayBookEntries', extraPurDbIds);
+      syncOverrides.deletedEntityIds = deletedEntityIdsRef.current;
+      changedKeys.push('deletedEntityIds');
     }
 
-    setDayBookEntries(prev => {
-      const firstMatchIdx = prev.findIndex(isPurchaseDayBookMatch);
-      if (firstMatchIdx >= 0) {
-        const primaryId = prev[firstMatchIdx].id;
-        return prev
-          .filter(d => !isPurchaseDayBookMatch(d) || d.id === primaryId)
-          .map(d =>
-            d.id === primaryId
-              ? {
-                  ...d,
-                  referenceId: invoiceId,
-                  voucherNo: billNum,
-                  referenceNo: billNum,
-                  date: purDate,
-                  partyId: data.supplierId,
-                  partyName: data.supplierName,
-                  amount: effectivePaidAmount,
-                  walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'credit',
-                  walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
-                  remarks: updatedDayBookRemarks,
-                }
-              : d
-          );
-      }
-      return [
-        {
-          id: `db-${Date.now()}`,
-          voucherNo: billNum,
-          date: purDate,
-          type: 'PURCHASE',
-          flow: 'OUT',
-          partyId: data.supplierId,
-          partyName: data.supplierName,
-          partyType: 'SUPPLIER',
-          amount: effectivePaidAmount,
-          walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'credit',
-          walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
-          referenceId: invoiceId,
-          referenceNo: billNum,
-          remarks: updatedDayBookRemarks,
-          createdBy: currentUser?.id || 'usr-1',
-          createdAt: `${purDate} ${nowTime}`,
-        },
-        ...prev,
-      ];
-    });
+    const firstMatchIdx = dayBookEntriesRef.current.findIndex(isPurchaseDayBookMatch);
+    const nextDayBook =
+      firstMatchIdx >= 0
+        ? (() => {
+            const primaryId = dayBookEntriesRef.current[firstMatchIdx].id;
+            return dayBookEntriesRef.current
+              .filter(d => !isPurchaseDayBookMatch(d) || d.id === primaryId)
+              .map(d =>
+                d.id === primaryId
+                  ? {
+                      ...d,
+                      referenceId: invoiceId,
+                      voucherNo: billNum,
+                      referenceNo: billNum,
+                      date: purDate,
+                      partyId: data.supplierId,
+                      partyName: data.supplierName,
+                      amount: effectivePaidAmount,
+                      walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'credit',
+                      walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
+                      remarks: updatedDayBookRemarks,
+                    }
+                  : d
+              );
+          })()
+        : [
+            {
+              id: `db-${Date.now()}`,
+              voucherNo: billNum,
+              date: purDate,
+              type: 'PURCHASE' as const,
+              flow: 'OUT' as const,
+              partyId: data.supplierId,
+              partyName: data.supplierName,
+              partyType: 'SUPPLIER' as const,
+              amount: effectivePaidAmount,
+              walletId: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.id : 'credit',
+              walletName: effectivePaidAmount > 0 && selectedWallet ? selectedWallet.name : 'Credit / বাকি',
+              referenceId: invoiceId,
+              referenceNo: billNum,
+              remarks: updatedDayBookRemarks,
+              createdBy: currentUser?.id || 'usr-1',
+              createdAt: `${purDate} ${nowTime}`,
+            },
+            ...dayBookEntriesRef.current,
+          ];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+    syncOverrides.dayBookEntries = nextDayBook;
 
     // 5. Update PurchaseInvoice IN-PLACE & deduplicate by ID (NEVER append/duplicate!)
-    setPurchaseInvoices(prev => dedupeById(prev.map(p => (p.id === invoiceId ? updatedPurchase : p))));
+    const nextPurchases = dedupeById(purchaseInvoicesRef.current.map(p => (p.id === invoiceId ? updatedPurchase : p)));
+    purchaseInvoicesRef.current = nextPurchases;
+    setPurchaseInvoices(nextPurchases);
+    syncOverrides.purchaseInvoices = nextPurchases;
 
     // 5.5 Sync updated Bill # across linked Purchase Returns
     if (billNum !== oldInv.billNumber) {
-      setPurchaseReturns(prev =>
-        prev.map(r =>
-          r.purchaseId === invoiceId || r.originalBillNumber === oldInv.billNumber
-            ? { ...r, originalBillNumber: billNum }
-            : r
-        )
+      const nextPurchaseReturns = purchaseReturnsRef.current.map(r =>
+        r.purchaseId === invoiceId || r.originalBillNumber === oldInv.billNumber
+          ? { ...r, originalBillNumber: billNum }
+          : r
       );
+      purchaseReturnsRef.current = nextPurchaseReturns;
+      setPurchaseReturns(nextPurchaseReturns);
+      syncOverrides.purchaseReturns = nextPurchaseReturns;
+      changedKeys.push('purchaseReturns');
     }
+
+    commitAndSyncState(syncOverrides, changedKeys);
 
     showToast(
       language === 'bn'
@@ -9134,14 +9518,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deletePurchaseInvoice = (invoiceId: string, reason?: string): boolean => {
-    const inv = purchaseInvoices.find(i => i.id === invoiceId);
+    const inv = purchaseInvoicesRef.current.find(i => i.id === invoiceId);
     if (!inv) {
       showToast(language === 'bn' ? 'চালানটি খুঁজে পাওয়া যায়নি!' : 'Purchase Bill not found!', 'error');
       return false;
     }
-
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
 
     const nowStr = formatDeletionTimestamp();
     const adminDeleting = isAdminUser();
@@ -9151,7 +9532,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? (language === 'bn' ? 'অ্যাডমিন কর্তৃক ক্রয় চালান মুছে ফেলা হয়েছে' : 'Purchase bill deleted by Admin')
         : (language === 'bn' ? 'ইউজার কর্তৃক ক্রয় চালান মুছে ফেলা হয়েছে' : 'Purchase bill deleted by user'));
 
-    const linkedPurchaseReturns = purchaseReturns.filter(
+    const linkedPurchaseReturns = purchaseReturnsRef.current.filter(
       r => r.purchaseId === inv.id || r.originalBillNumber === inv.billNumber
     );
     const linkedPurReturnIds = new Set(linkedPurchaseReturns.map(r => r.id));
@@ -9190,179 +9571,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(linkedPurchaseReturns.length > 0 ? { linkedPurchaseReturns: JSON.parse(JSON.stringify(linkedPurchaseReturns)) } : {}),
     };
 
-    setDeletedPurchaseInvoices(prev => {
-      const updated = [deletedRecord, ...prev];
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Failed to save to standalone deleted purchase archive', e);
-      }
-      return updated;
-    });
+    const nextDeletedPurchases = [deletedRecord, ...deletedPurchaseInvoicesRef.current];
+    deletedPurchaseInvoicesRef.current = nextDeletedPurchases;
+    setDeletedPurchaseInvoices(nextDeletedPurchases);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(nextDeletedPurchases));
+    } catch (e) {
+      console.warn('Failed to save to standalone deleted purchase archive', e);
+    }
+
+    const syncOverrides: Record<string, any> = {
+      deletedPurchaseInvoices: nextDeletedPurchases,
+    };
+    const changedKeys: string[] = ['deletedPurchaseInvoices', 'products', 'dayBookEntries', 'purchaseInvoices', 'deletedEntityIds'];
 
     // 2. Revert product stocks and batch entries (deduct net un-returned bought quantities in base units)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const boughtItems = inv.items.filter(i => i.productId === prod.id);
-        if (boughtItems.length > 0) {
-          const totalBoughtBaseQty = boughtItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
-          const alreadyReturnedBaseQty = linkedPurchaseReturns.reduce((retSum, r) => {
-            const matchingRetItems = (r.items || []).filter(ri => ri.productId === prod.id);
-            return (
-              retSum +
-              matchingRetItems.reduce(
-                (s, ri) =>
-                  s +
-                  getBaseQuantity(
-                    {
-                      quantity: ri.returnQuantity,
-                      unit: ri.unit,
-                      conversionFactor: ri.conversionFactor,
-                      baseQuantity: ri.baseQuantity,
-                    },
-                    prod
-                  ),
-                0
-              )
-            );
-          }, 0);
-          const netQtyToDeduct = Math.max(0, Number((totalBoughtBaseQty - alreadyReturnedBaseQty).toFixed(4)));
-
-          let updatedBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
-          if (updatedBatches.length > 0 && netQtyToDeduct > 0) {
-            let remainingToDeduct = netQtyToDeduct;
-            updatedBatches = updatedBatches
-              .map(b => {
-                if (b.purchaseInvoiceNo === inv.billNumber && remainingToDeduct > 0) {
-                  const take = Math.min(b.stock, remainingToDeduct);
-                  remainingToDeduct = Number((remainingToDeduct - take).toFixed(4));
-                  return {
-                    ...b,
-                    stock: Math.max(0, Number((b.stock - take).toFixed(4))),
-                  };
-                }
-                return b;
-              })
-              .filter(b => b.stock > 0 || b.purchaseInvoiceNo !== inv.billNumber);
-          }
-
-          const newStock = Math.max(0, Number((prod.stock - netQtyToDeduct).toFixed(4)));
-          const activeBatchesWithExp = updatedBatches.filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
-
-          return {
-            ...prod,
-            stock: newStock,
-            batches: updatedBatches.length > 0 ? updatedBatches : undefined,
-            expDate: earliestActiveExp,
-          };
-        }
-        return prod;
-      })
-    );
-
-    // 3. Adjust Supplier Due balance if this invoice increased supplier's due
-    if (inv.supplierId && inv.dueAmount > 0) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === inv.supplierId) {
-            return {
-              ...p,
-              currentBalance: Math.max(0, Number((p.currentBalance - inv.dueAmount).toFixed(2))),
-            };
-          }
-          return p;
-        })
-      );
-    }
-
-    // 4. Identify linked DayBook entries & revert wallet balance cleanly
-    const isLinkedPurchaseDb = (d: DayBookEntry) =>
-      (d.type === 'PURCHASE' && (d.referenceId === inv.id || d.id === `db-pur-${inv.id}`)) ||
-      d.voucherNo === inv.billNumber ||
-      d.referenceNo === inv.billNumber ||
-      (inv.supplierInvoiceNo && (d.voucherNo === inv.supplierInvoiceNo || d.referenceNo === inv.supplierInvoiceNo)) ||
-      (d.type === 'PURCHASE_RETURN' &&
-        (linkedPurReturnVoucherNos.has(d.voucherNo) || d.referenceNo === inv.billNumber));
-
-    const linkedPurDbEntries = dayBookEntries.filter(isLinkedPurchaseDb);
-    const linkedPurDbPaidMax = linkedPurDbEntries
-      .filter(d => d.type === 'PURCHASE' && d.flow === 'OUT')
-      .reduce((mx, d) => Math.max(mx, Number(d.amount || 0)), 0);
-    const paidToRevert = Math.max(Number(inv.paidAmount || 0), linkedPurDbPaidMax);
-
-    const linkedPurDbWalletEntry = linkedPurDbEntries.find(
-      d => d.type === 'PURCHASE' && d.walletId && !NON_CASH_WALLET_IDS.has(String(d.walletId).toLowerCase())
-    );
-    const purWalletHint =
-      inv.walletId && !NON_CASH_WALLET_IDS.has(String(inv.walletId).toLowerCase())
-        ? inv.walletId
-        : linkedPurDbWalletEntry?.walletId;
-    const purWalletNameHint =
-      inv.walletName && inv.walletName !== 'Credit / বাকি'
-        ? inv.walletName
-        : linkedPurDbWalletEntry?.walletName;
-
-    if (paidToRevert > 0) {
-      setWallets(prevWallets => creditAmountToWallets(prevWallets, paidToRevert, purWalletHint, purWalletNameHint));
-    }
-
-    // 5. Remove & tombstone linked DayBook entries and Purchase Returns
-    const removedDayBookIds = linkedPurDbEntries.map(d => d.id);
-    setDayBookEntries(prev => prev.filter(d => !isLinkedPurchaseDb(d)));
-    if (removedDayBookIds.length > 0) {
-      recordDeletedTombstones('dayBookEntries', removedDayBookIds);
-    }
-
-    if (linkedPurchaseReturns.length > 0) {
-      setPurchaseReturns(prev =>
-        prev.filter(r => !linkedPurReturnIds.has(r.id) && !linkedPurReturnVoucherNos.has(r.returnNumber))
-      );
-      recordDeletedTombstones('purchaseReturns', [
-        ...linkedPurchaseReturns.map(r => r.id),
-        ...linkedPurchaseReturns.map(r => r.returnNumber),
-      ]);
-    }
-
-    // 6. Remove invoice from active purchaseInvoices state & tombstone so it never resurrects on sync/reload
-    setPurchaseInvoices(prev => prev.filter(i => i.id !== invoiceId));
-    recordDeletedTombstones('purchaseInvoices', [inv.id, inv.billNumber]);
-
-    // 7. Log Activity (Delete List holds both Admin and Staff deletions; deleting from there archives to separate SQL)
-    logActivity({
-      actionType: 'DELETE',
-      title: `Deleted Purchase Bill #${inv.billNumber}`,
-      description: `User '${currentUser?.fullName || 'User'}' (${currentUser?.role || 'STAFF'}) deleted purchase bill #${inv.billNumber} from ${inv.supplierName} (৳${inv.grandTotal.toLocaleString()}). Reason: ${finalReason}`,
-      severity: 'danger',
-      targetId: inv.id,
-      targetName: `Purchase Bill #${inv.billNumber}`,
-    });
-
-    showToast(
-      language === 'bn'
-        ? `ক্রয় চালান #${inv.billNumber} ডিলিট লিস্টে (Delete Purchase Archive) রাখা হয়েছে! সেখান থেকে ডিলিট করলে আলাদা SQL ফাইলে জমা থাকবে।`
-        : `Purchase bill #${inv.billNumber} moved to Delete Purchase archive! Deleting from there saves it to separate SQL archive.`,
-      'success'
-    );
-
-    return true;
-  };
-
-  const applyRestoredPurchaseInvoice = (
-    restoredInv: PurchaseInvoice,
-    linkedReturns: PurchaseReturn[] = []
-  ): boolean => {
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
-
-    // 1. Add back net un-returned product stocks and batches (normalized to base units)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const boughtItems = (restoredInv.items || []).filter(i => i.productId === prod.id);
-        if (boughtItems.length === 0) return prod;
-
-        const alreadyReturnedBaseQty = linkedReturns.reduce((retSum, r) => {
+    const nextProducts = productsRef.current.map(prod => {
+      const boughtItems = inv.items.filter(i => i.productId === prod.id);
+      if (boughtItems.length > 0) {
+        const totalBoughtBaseQty = boughtItems.reduce((sum, i) => sum + getBaseQuantity(i, prod), 0);
+        const alreadyReturnedBaseQty = linkedPurchaseReturns.reduce((retSum, r) => {
           const matchingRetItems = (r.items || []).filter(ri => ri.productId === prod.id);
           return (
             retSum +
@@ -9382,121 +9610,306 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             )
           );
         }, 0);
+        const netQtyToDeduct = Math.max(0, Number((totalBoughtBaseQty - alreadyReturnedBaseQty).toFixed(4)));
 
-        const existingBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
-        let newStock = Number(prod.stock || 0);
-        let remReturnedOffset = alreadyReturnedBaseQty;
-
-        for (const itemPurchased of boughtItems) {
-          const factor = getEffectiveConversionFactor(itemPurchased, prod);
-          const origBaseQty = getBaseQuantity(itemPurchased, prod);
-          const skipRet = Math.min(origBaseQty, remReturnedOffset);
-          remReturnedOffset = Math.max(0, Number((remReturnedOffset - skipRet).toFixed(4)));
-          const addedBaseQty = Math.max(0, Number((origBaseQty - skipRet).toFixed(4)));
-          if (addedBaseQty <= 0) continue;
-
-          const basePurchasePrice =
-            Number(itemPurchased.purchasePrice || 0) > 0
-              ? computeNormalizedItemCost(Number(itemPurchased.purchasePrice), factor)
-              : prod.purchasePrice;
-          const baseSalesPrice = itemPurchased.salesPrice
-            ? computeNormalizedItemCost(Number(itemPurchased.salesPrice), factor)
-            : prod.salesPrice;
-
-          const bNum = itemPurchased.batchNumber || `BATCH-${restoredInv.billNumber}`;
-          const bExp = itemPurchased.expDate || '';
-
-          const batchIdx = existingBatches.findIndex(
-            b => b.batchNumber.trim().toLowerCase() === bNum.trim().toLowerCase() && (b.expDate || '') === bExp
-          );
-
-          if (batchIdx >= 0) {
-            existingBatches[batchIdx] = {
-              ...existingBatches[batchIdx],
-              stock: Number((existingBatches[batchIdx].stock + addedBaseQty).toFixed(4)),
-            };
-          } else {
-            existingBatches.push({
-              id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-              batchNumber: bNum,
-              expDate: bExp,
-              mfgDate: itemPurchased.mfgDate || '',
-              purchaseDate: restoredInv.date,
-              purchaseInvoiceNo: restoredInv.billNumber,
-              purchasePrice: basePurchasePrice || prod.purchasePrice,
-              salesPrice: baseSalesPrice,
-              stock: addedBaseQty,
-              initialStock: addedBaseQty,
-              supplierId: restoredInv.supplierId,
-              supplierName: restoredInv.supplierName,
-              createdAt: `${restoredInv.date} 12:00:00`,
-            });
-          }
-
-          newStock = Number((newStock + addedBaseQty).toFixed(4));
+        let updatedBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
+        if (updatedBatches.length > 0 && netQtyToDeduct > 0) {
+          let remainingToDeduct = netQtyToDeduct;
+          updatedBatches = updatedBatches
+            .map(b => {
+              if (b.purchaseInvoiceNo === inv.billNumber && remainingToDeduct > 0) {
+                const take = Math.min(b.stock, remainingToDeduct);
+                remainingToDeduct = Number((remainingToDeduct - take).toFixed(4));
+                return {
+                  ...b,
+                  stock: Math.max(0, Number((b.stock - take).toFixed(4))),
+                };
+              }
+              return b;
+            })
+            .filter(b => b.stock > 0 || b.purchaseInvoiceNo !== inv.billNumber);
         }
 
-        const activeBatchesWithExp = existingBatches.filter(b => Number(b.stock) > 0 && b.expDate);
+        const newStock = Math.max(0, Number((prod.stock - netQtyToDeduct).toFixed(4)));
+        const activeBatchesWithExp = updatedBatches.filter(b => Number(b.stock) > 0 && b.expDate);
         activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-        const earliestExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
+        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
 
         return {
           ...prod,
           stock: newStock,
-          batches: existingBatches,
-          expDate: earliestExp,
+          batches: updatedBatches.length > 0 ? updatedBatches : undefined,
+          expDate: earliestActiveExp,
         };
-      })
+      }
+      return prod;
+    });
+    productsRef.current = nextProducts;
+    setProducts(nextProducts);
+    syncOverrides.products = nextProducts;
+
+    // 3. Adjust Supplier Due balance if this invoice increased supplier's due
+    if (inv.supplierId && inv.dueAmount > 0) {
+      const nextParties = partiesRef.current.map(p => {
+        if (p.id === inv.supplierId) {
+          return {
+            ...p,
+            currentBalance: Math.max(0, Number((p.currentBalance - inv.dueAmount).toFixed(2))),
+          };
+        }
+        return p;
+      });
+      partiesRef.current = nextParties;
+      setParties(nextParties);
+      syncOverrides.parties = nextParties;
+      changedKeys.push('parties');
+    }
+
+    // 4. Identify linked DayBook entries & revert wallet balance cleanly
+    const isLinkedPurchaseDb = (d: DayBookEntry) =>
+      (d.type === 'PURCHASE' && (d.referenceId === inv.id || d.id === `db-pur-${inv.id}`)) ||
+      d.voucherNo === inv.billNumber ||
+      d.referenceNo === inv.billNumber ||
+      (inv.supplierInvoiceNo && (d.voucherNo === inv.supplierInvoiceNo || d.referenceNo === inv.supplierInvoiceNo)) ||
+      (d.type === 'PURCHASE_RETURN' &&
+        (linkedPurReturnVoucherNos.has(d.voucherNo) || d.referenceNo === inv.billNumber));
+
+    const linkedPurDbEntries = dayBookEntriesRef.current.filter(isLinkedPurchaseDb);
+    const linkedPurDbPaidMax = linkedPurDbEntries
+      .filter(d => d.type === 'PURCHASE' && d.flow === 'OUT')
+      .reduce((mx, d) => Math.max(mx, Number(d.amount || 0)), 0);
+    const paidToRevert = Math.max(Number(inv.paidAmount || 0), linkedPurDbPaidMax);
+
+    const linkedPurDbWalletEntry = linkedPurDbEntries.find(
+      d => d.type === 'PURCHASE' && d.walletId && !NON_CASH_WALLET_IDS.has(String(d.walletId).toLowerCase())
     );
+    const purWalletHint =
+      inv.walletId && !NON_CASH_WALLET_IDS.has(String(inv.walletId).toLowerCase())
+        ? inv.walletId
+        : linkedPurDbWalletEntry?.walletId;
+    const purWalletNameHint =
+      inv.walletName && inv.walletName !== 'Credit / বাকি'
+        ? inv.walletName
+        : linkedPurDbWalletEntry?.walletName;
+
+    if (paidToRevert > 0) {
+      const nextWallets = creditAmountToWallets(walletsRef.current, paidToRevert, purWalletHint, purWalletNameHint);
+      walletsRef.current = nextWallets;
+      setWallets(nextWallets);
+      syncOverrides.wallets = nextWallets;
+      changedKeys.push('wallets');
+    }
+
+    // 5. Remove & tombstone linked DayBook entries and Purchase Returns
+    const removedDayBookIds = linkedPurDbEntries.map(d => d.id);
+    const nextDayBook = dayBookEntriesRef.current.filter(d => !isLinkedPurchaseDb(d));
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+    syncOverrides.dayBookEntries = nextDayBook;
+    if (removedDayBookIds.length > 0) {
+      recordDeletedTombstones('dayBookEntries', removedDayBookIds);
+    }
+
+    if (linkedPurchaseReturns.length > 0) {
+      const nextPurchaseReturns = purchaseReturnsRef.current.filter(
+        r => !linkedPurReturnIds.has(r.id) && !linkedPurReturnVoucherNos.has(r.returnNumber)
+      );
+      purchaseReturnsRef.current = nextPurchaseReturns;
+      setPurchaseReturns(nextPurchaseReturns);
+      syncOverrides.purchaseReturns = nextPurchaseReturns;
+      changedKeys.push('purchaseReturns');
+      recordDeletedTombstones('purchaseReturns', [
+        ...linkedPurchaseReturns.map(r => r.id),
+        ...linkedPurchaseReturns.map(r => r.returnNumber),
+      ]);
+    }
+
+    // 6. Remove invoice from active purchaseInvoices state & tombstone so it never resurrects on sync/reload
+    const nextPurchaseInvoices = purchaseInvoicesRef.current.filter(i => i.id !== invoiceId);
+    purchaseInvoicesRef.current = nextPurchaseInvoices;
+    setPurchaseInvoices(nextPurchaseInvoices);
+    syncOverrides.purchaseInvoices = nextPurchaseInvoices;
+    recordDeletedTombstones('purchaseInvoices', [inv.id, inv.billNumber]);
+    syncOverrides.deletedEntityIds = deletedEntityIdsRef.current;
+
+    // 7. Log Activity (Delete List holds both Admin and Staff deletions; deleting from there archives to separate SQL)
+    logActivity({
+      actionType: 'DELETE',
+      title: `Deleted Purchase Bill #${inv.billNumber}`,
+      description: `User '${currentUser?.fullName || 'User'}' (${currentUser?.role || 'STAFF'}) deleted purchase bill #${inv.billNumber} from ${inv.supplierName} (৳${inv.grandTotal.toLocaleString()}). Reason: ${finalReason}`,
+      severity: 'danger',
+      targetId: inv.id,
+      targetName: `Purchase Bill #${inv.billNumber}`,
+    });
+    syncOverrides.activityLogs = activityLogsRef.current;
+    changedKeys.push('activityLogs');
+
+    commitAndSyncState(syncOverrides, changedKeys);
+
+    showToast(
+      language === 'bn'
+        ? `ক্রয় চালান #${inv.billNumber} ডিলিট লিস্টে (Delete Purchase Archive) রাখা হয়েছে! সেখান থেকে ডিলিট করলে আলাদা SQL ফাইলে জমা থাকবে।`
+        : `Purchase bill #${inv.billNumber} moved to Delete Purchase archive! Deleting from there saves it to separate SQL archive.`,
+      'success'
+    );
+
+    return true;
+  };
+
+  const applyRestoredPurchaseInvoice = (
+    restoredInv: PurchaseInvoice,
+    linkedReturns: PurchaseReturn[] = []
+  ): boolean => {
+    lastPushTimeRef.current = Date.now();
+    hasUnsyncedChangesRef.current = true;
+
+    // 1. Add back net un-returned product stocks and batches (normalized to base units)
+    const nextProducts = productsRef.current.map(prod => {
+      const boughtItems = (restoredInv.items || []).filter(i => i.productId === prod.id);
+      if (boughtItems.length === 0) return prod;
+
+      const alreadyReturnedBaseQty = linkedReturns.reduce((retSum, r) => {
+        const matchingRetItems = (r.items || []).filter(ri => ri.productId === prod.id);
+        return (
+          retSum +
+          matchingRetItems.reduce(
+            (s, ri) =>
+              s +
+              getBaseQuantity(
+                {
+                  quantity: ri.returnQuantity,
+                  unit: ri.unit,
+                  conversionFactor: ri.conversionFactor,
+                  baseQuantity: ri.baseQuantity,
+                },
+                prod
+              ),
+            0
+          )
+        );
+      }, 0);
+
+      const existingBatches = prod.batches ? [...prod.batches.map(b => ({ ...b }))] : [];
+      let newStock = Number(prod.stock || 0);
+      let remReturnedOffset = alreadyReturnedBaseQty;
+
+      for (const itemPurchased of boughtItems) {
+        const factor = getEffectiveConversionFactor(itemPurchased, prod);
+        const origBaseQty = getBaseQuantity(itemPurchased, prod);
+        const skipRet = Math.min(origBaseQty, remReturnedOffset);
+        remReturnedOffset = Math.max(0, Number((remReturnedOffset - skipRet).toFixed(4)));
+        const addedBaseQty = Math.max(0, Number((origBaseQty - skipRet).toFixed(4)));
+        if (addedBaseQty <= 0) continue;
+
+        const basePurchasePrice =
+          Number(itemPurchased.purchasePrice || 0) > 0
+            ? computeNormalizedItemCost(Number(itemPurchased.purchasePrice), factor)
+            : prod.purchasePrice;
+        const baseSalesPrice = itemPurchased.salesPrice
+          ? computeNormalizedItemCost(Number(itemPurchased.salesPrice), factor)
+          : prod.salesPrice;
+
+        const bNum = itemPurchased.batchNumber || `BATCH-${restoredInv.billNumber}`;
+        const bExp = itemPurchased.expDate || '';
+
+        const batchIdx = existingBatches.findIndex(
+          b => b.batchNumber.trim().toLowerCase() === bNum.trim().toLowerCase() && (b.expDate || '') === bExp
+        );
+
+        if (batchIdx >= 0) {
+          existingBatches[batchIdx] = {
+            ...existingBatches[batchIdx],
+            stock: Number((existingBatches[batchIdx].stock + addedBaseQty).toFixed(4)),
+          };
+        } else {
+          existingBatches.push({
+            id: `batch-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            batchNumber: bNum,
+            expDate: bExp,
+            mfgDate: itemPurchased.mfgDate || '',
+            purchaseDate: restoredInv.date,
+            purchaseInvoiceNo: restoredInv.billNumber,
+            purchasePrice: basePurchasePrice || prod.purchasePrice,
+            salesPrice: baseSalesPrice,
+            stock: addedBaseQty,
+            initialStock: addedBaseQty,
+            supplierId: restoredInv.supplierId,
+            supplierName: restoredInv.supplierName,
+            createdAt: `${restoredInv.date} 12:00:00`,
+          });
+        }
+
+        newStock = Number((newStock + addedBaseQty).toFixed(4));
+      }
+
+      const activeBatchesWithExp = existingBatches.filter(b => Number(b.stock) > 0 && b.expDate);
+      activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+      const earliestExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
+
+      return {
+        ...prod,
+        stock: newStock,
+        batches: existingBatches,
+        expDate: earliestExp,
+      };
+    });
+    productsRef.current = nextProducts;
+    setProducts(nextProducts);
 
     // 2. Re-apply supplier due
     if (restoredInv.supplierId && restoredInv.dueAmount > 0) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === restoredInv.supplierId) {
-            return {
-              ...p,
-              currentBalance: Number((p.currentBalance + restoredInv.dueAmount).toFixed(2)),
-            };
-          }
-          return p;
-        })
-      );
+      const nextParties = partiesRef.current.map(p => {
+        if (p.id === restoredInv.supplierId) {
+          return {
+            ...p,
+            currentBalance: Number((p.currentBalance + restoredInv.dueAmount).toFixed(2)),
+          };
+        }
+        return p;
+      });
+      partiesRef.current = nextParties;
+      setParties(nextParties);
     }
 
     // 3. Deduct wallet balance for paid amount if paid
     if (Number(restoredInv.paidAmount || 0) > 0 && restoredInv.paymentMethod !== 'DUE') {
-      setWallets(prevWallets =>
-        deductAmountFromWallets(prevWallets, restoredInv.paidAmount, restoredInv.walletId, restoredInv.walletName)
+      const nextWallets = deductAmountFromWallets(
+        walletsRef.current,
+        restoredInv.paidAmount,
+        restoredInv.walletId,
+        restoredInv.walletName
       );
+      walletsRef.current = nextWallets;
+      setWallets(nextWallets);
     }
 
     // 4. Put back into active purchaseInvoices, linked returns & restore PURCHASE DayBook entry + clear tombstones
     removeDeletedTombstones('purchaseInvoices', [restoredInv.id, restoredInv.billNumber]);
     removeDeletedTombstones('dayBookEntries', [`db-pur-${restoredInv.id}`]);
-    setPurchaseInvoices(prev => [restoredInv, ...prev.filter(i => i.id !== restoredInv.id)]);
+    const nextPurchaseInvoices = [restoredInv, ...purchaseInvoicesRef.current.filter(i => i.id !== restoredInv.id)];
+    purchaseInvoicesRef.current = nextPurchaseInvoices;
+    setPurchaseInvoices(nextPurchaseInvoices);
 
     if (linkedReturns.length > 0) {
       removeDeletedTombstones(
         'purchaseReturns',
         linkedReturns.flatMap(r => [r.id, r.returnNumber])
       );
-      setPurchaseReturns(prev => {
-        const existingIds = new Set(prev.map(r => r.id));
-        const toAdd = linkedReturns.filter(r => !existingIds.has(r.id));
-        return [...toAdd, ...prev];
-      });
+      const existingIds = new Set(purchaseReturnsRef.current.map(r => r.id));
+      const toAdd = linkedReturns.filter(r => !existingIds.has(r.id));
+      const nextPurchaseReturns = [...toAdd, ...purchaseReturnsRef.current];
+      purchaseReturnsRef.current = nextPurchaseReturns;
+      setPurchaseReturns(nextPurchaseReturns);
     }
 
-    setDayBookEntries(prev => {
-      const exists = prev.some(
-        d =>
-          d.type === 'PURCHASE' &&
-          (d.referenceId === restoredInv.id ||
-            d.id === `db-pur-${restoredInv.id}` ||
-            d.voucherNo === restoredInv.billNumber)
-      );
-      if (exists) return prev;
+    const dbExists = dayBookEntriesRef.current.some(
+      d =>
+        d.type === 'PURCHASE' &&
+        (d.referenceId === restoredInv.id ||
+          d.id === `db-pur-${restoredInv.id}` ||
+          d.voucherNo === restoredInv.billNumber)
+    );
+    if (!dbExists) {
       const resolvedWalletId =
         restoredInv.paidAmount > 0 && restoredInv.walletId && !NON_CASH_WALLET_IDS.has(restoredInv.walletId)
           ? restoredInv.walletId
@@ -9505,7 +9918,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : 'due';
       const resolvedWalletName =
         restoredInv.paidAmount > 0
-          ? (wallets.find(w => w.id === resolvedWalletId)?.name || restoredInv.walletName || 'Cash')
+          ? (walletsRef.current.find(w => w.id === resolvedWalletId)?.name || restoredInv.walletName || 'Cash')
           : 'Credit / বাকি';
       const restoredDbEntry: DayBookEntry = {
         id: `db-pur-${restoredInv.id}`,
@@ -9525,14 +9938,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdBy: currentUser?.id || 'usr-1',
         createdAt: restoredInv.createdAt || `${restoredInv.date} 12:00:00`,
       };
-      return [restoredDbEntry, ...prev];
-    });
+      const nextDayBook = [restoredDbEntry, ...dayBookEntriesRef.current];
+      dayBookEntriesRef.current = nextDayBook;
+      setDayBookEntries(nextDayBook);
+    }
 
     return true;
   };
 
   const restoreDeletedPurchaseInvoice = (deletedPurchaseId: string): boolean => {
-    const record = deletedPurchaseInvoices.find(d => d.id === deletedPurchaseId || d.originalPurchaseId === deletedPurchaseId);
+    const record = deletedPurchaseInvoicesRef.current.find(d => d.id === deletedPurchaseId || d.originalPurchaseId === deletedPurchaseId);
     if (!record || !record.invoiceSnapshot) {
       showToast(language === 'bn' ? 'ডিলিট করা ক্রয় চালানটি পাওয়া যায়নি!' : 'Deleted purchase record not found!', 'error');
       return false;
@@ -9543,13 +9958,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Remove from deletedPurchaseInvoices
     recordDeletedTombstones('deletedPurchaseInvoices', [record.id]);
-    setDeletedPurchaseInvoices(prev => {
-      const updated = prev.filter(d => d.id !== record.id);
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const nextDeletedPurchases = deletedPurchaseInvoicesRef.current.filter(d => d.id !== record.id);
+    deletedPurchaseInvoicesRef.current = nextDeletedPurchases;
+    setDeletedPurchaseInvoices(nextDeletedPurchases);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(nextDeletedPurchases));
+    } catch {}
 
     // Log Activity
     logActivity({
@@ -9560,6 +9974,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: restoredInv.id,
       targetName: `Purchase Bill #${restoredInv.billNumber}`,
     });
+
+    commitAndSyncState(
+      {
+        products: productsRef.current,
+        parties: partiesRef.current,
+        wallets: walletsRef.current,
+        purchaseInvoices: purchaseInvoicesRef.current,
+        purchaseReturns: purchaseReturnsRef.current,
+        dayBookEntries: dayBookEntriesRef.current,
+        deletedPurchaseInvoices: nextDeletedPurchases,
+        deletedEntityIds: deletedEntityIdsRef.current,
+        activityLogs: activityLogsRef.current,
+      },
+      [
+        'products',
+        'parties',
+        'wallets',
+        'purchaseInvoices',
+        'purchaseReturns',
+        'dayBookEntries',
+        'deletedPurchaseInvoices',
+        'deletedEntityIds',
+        'activityLogs',
+      ]
+    );
 
     showToast(
       language === 'bn'
@@ -9582,19 +10021,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
-    const record = deletedPurchaseInvoices.find(d => d.id === deletedPurchaseId);
+    const record = deletedPurchaseInvoicesRef.current.find(d => d.id === deletedPurchaseId);
     if (!record) {
       showToast(language === 'bn' ? 'ক্রয় চালানটি পাওয়া যায়নি!' : 'Purchase record not found!', 'error');
       return false;
     }
 
-    setDeletedPurchaseInvoices(prev => {
-      const updated = prev.filter(d => d.id !== deletedPurchaseId);
-      try {
-        localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const nextDeletedPurchases = deletedPurchaseInvoicesRef.current.filter(d => d.id !== deletedPurchaseId);
+    deletedPurchaseInvoicesRef.current = nextDeletedPurchases;
+    setDeletedPurchaseInvoices(nextDeletedPurchases);
+    try {
+      localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(nextDeletedPurchases));
+    } catch {}
     recordDeletedTombstones('deletedPurchaseInvoices', [record.id]);
     recordDeletedTombstones('purchaseInvoices', [record.originalPurchaseId, record.billNumber]);
 
@@ -9610,6 +10048,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         snapshot: record,
       },
     ]);
+
+    commitAndSyncState(
+      {
+        deletedPurchaseInvoices: nextDeletedPurchases,
+        deletedEntityIds: deletedEntityIdsRef.current,
+      },
+      ['deletedPurchaseInvoices', 'deletedEntityIds']
+    );
 
     showToast(
       language === 'bn'
@@ -9632,7 +10078,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    const snapshotList = [...deletedPurchaseInvoices];
+    const snapshotList = [...deletedPurchaseInvoicesRef.current];
+    deletedPurchaseInvoicesRef.current = [];
     setDeletedPurchaseInvoices([]);
     try {
       localStorage.removeItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE');
@@ -9657,6 +10104,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }))
       );
     }
+
+    commitAndSyncState(
+      {
+        deletedPurchaseInvoices: [],
+        deletedEntityIds: deletedEntityIdsRef.current,
+      },
+      ['deletedPurchaseInvoices', 'deletedEntityIds']
+    );
 
     showToast(
       language === 'bn'
@@ -9764,8 +10219,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reason: string;
     settlementMode?: 'AUTO' | 'CASH_REFUND';
   }): boolean => {
-    const origBill = purchaseInvoices.find(i => i.id === returnData.purchaseId);
-    const existingReturnsForBill = purchaseReturns.filter(r => r.purchaseId === returnData.purchaseId);
+    const origBill = purchaseInvoicesRef.current.find(i => i.id === returnData.purchaseId);
+    const existingReturnsForBill = purchaseReturnsRef.current.filter(r => r.purchaseId === returnData.purchaseId);
 
     // Validate returnable quantities (supports multiple partial returns up to purchased quantity)
     if (origBill) {
@@ -9827,7 +10282,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Strict stock availability check: never allow returning more stock than currently available in hand
     const requestedBaseByProduct = new Map<string, number>();
     for (const item of returnData.items) {
-      const prod = products.find(p => p.id === item.productId);
+      const prod = productsRef.current.find(p => p.id === item.productId);
       if (!prod) continue;
       const itemBaseQty = getBaseQuantity(
         {
@@ -9844,7 +10299,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
     for (const [pid, reqBaseQty] of requestedBaseByProduct.entries()) {
-      const prod = products.find(p => p.id === pid);
+      const prod = productsRef.current.find(p => p.id === pid);
       if (prod && Number(prod.stock || 0) + 1e-6 < reqBaseQty) {
         showToast(
           language === 'bn'
@@ -9856,13 +10311,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    const returnNum = `PRET-2026-${50 + purchaseReturns.length + 1}`;
+    const returnNum = `PRET-2026-${50 + purchaseReturnsRef.current.length + 1}`;
     const today = new Date().toISOString().split('T')[0];
     const fullTimeStamp = formatDeletionTimestamp();
-    const refundWallet = wallets.find(w => w.id === returnData.refundWalletId);
+    const refundWallet = walletsRef.current.find(w => w.id === returnData.refundWalletId);
 
     // Resolve supplier for automatic Total Payable adjustment
-    const supplier = returnData.supplierId ? parties.find(p => p.id === returnData.supplierId) : undefined;
+    const supplier = returnData.supplierId ? partiesRef.current.find(p => p.id === returnData.supplierId) : undefined;
     const settlementMode: 'AUTO' | 'CASH_REFUND' = returnData.settlementMode || 'AUTO';
     const billDue = Math.max(0, Number(origBill?.dueAmount || 0));
     const billPaid = Math.max(0, Number(origBill?.paidAmount || 0));
@@ -9956,89 +10411,95 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: fullTimeStamp,
     };
 
+    const syncOverrides: Record<string, any> = {};
+    const changedKeys: string[] = ['products', 'dayBookEntries', 'purchaseReturns', 'activityLogs'];
+
     // 1. Auto-update product stock AND batches (deduct in base units, matching bill batch first)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const retItems = returnData.items.filter(i => i.productId === prod.id);
-        if (retItems.length > 0) {
-          const totalRetBaseQty = retItems.reduce(
-            (sum, i) =>
-              sum +
-              getBaseQuantity(
-                {
-                  quantity: i.returnQuantity,
-                  unit: i.unit,
-                  conversionFactor: i.conversionFactor,
-                  baseQuantity: i.baseQuantity,
-                },
-                prod
-              ),
-            0
-          );
+    const nextProducts = productsRef.current.map(prod => {
+      const retItems = returnData.items.filter(i => i.productId === prod.id);
+      if (retItems.length > 0) {
+        const totalRetBaseQty = retItems.reduce(
+          (sum, i) =>
+            sum +
+            getBaseQuantity(
+              {
+                quantity: i.returnQuantity,
+                unit: i.unit,
+                conversionFactor: i.conversionFactor,
+                baseQuantity: i.baseQuantity,
+              },
+              prod
+            ),
+          0
+        );
 
-          let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
-          if (updatedBatches && updatedBatches.length > 0) {
-            retItems.forEach(retItem => {
-              let remToDeduct = getBaseQuantity(
-                {
-                  quantity: retItem.returnQuantity,
-                  unit: retItem.unit,
-                  conversionFactor: retItem.conversionFactor,
-                  baseQuantity: retItem.baseQuantity,
-                },
-                prod
-              );
-              // Prefer batch matching exact batchNumber or originalBillNumber
-              for (let i = 0; i < updatedBatches!.length && remToDeduct > 0; i++) {
-                const b = updatedBatches![i];
-                const matchesBatch =
-                  (retItem.batchNumber && b.batchNumber === retItem.batchNumber) ||
-                  b.purchaseInvoiceNo === returnData.originalBillNumber;
-                if (matchesBatch && Number(b.stock || 0) > 0) {
-                  const take = Math.min(Number(b.stock || 0), remToDeduct);
-                  updatedBatches![i].stock = Math.max(0, Number((Number(b.stock || 0) - take).toFixed(4)));
-                  remToDeduct = Number((remToDeduct - take).toFixed(4));
-                }
+        let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
+        if (updatedBatches && updatedBatches.length > 0) {
+          retItems.forEach(retItem => {
+            let remToDeduct = getBaseQuantity(
+              {
+                quantity: retItem.returnQuantity,
+                unit: retItem.unit,
+                conversionFactor: retItem.conversionFactor,
+                baseQuantity: retItem.baseQuantity,
+              },
+              prod
+            );
+            // Prefer batch matching exact batchNumber or originalBillNumber
+            for (let i = 0; i < updatedBatches!.length && remToDeduct > 0; i++) {
+              const b = updatedBatches![i];
+              const matchesBatch =
+                (retItem.batchNumber && b.batchNumber === retItem.batchNumber) ||
+                b.purchaseInvoiceNo === returnData.originalBillNumber;
+              if (matchesBatch && Number(b.stock || 0) > 0) {
+                const take = Math.min(Number(b.stock || 0), remToDeduct);
+                updatedBatches![i].stock = Math.max(0, Number((Number(b.stock || 0) - take).toFixed(4)));
+                remToDeduct = Number((remToDeduct - take).toFixed(4));
               }
-              // Deduct any remaining from other batches with stock > 0
-              for (let i = 0; i < updatedBatches!.length && remToDeduct > 0; i++) {
-                const avail = Number(updatedBatches![i].stock || 0);
-                if (avail > 0) {
-                  const take = Math.min(avail, remToDeduct);
-                  updatedBatches![i].stock = Math.max(0, Number((avail - take).toFixed(4)));
-                  remToDeduct = Number((remToDeduct - take).toFixed(4));
-                }
+            }
+            // Deduct any remaining from other batches with stock > 0
+            for (let i = 0; i < updatedBatches!.length && remToDeduct > 0; i++) {
+              const avail = Number(updatedBatches![i].stock || 0);
+              if (avail > 0) {
+                const take = Math.min(avail, remToDeduct);
+                updatedBatches![i].stock = Math.max(0, Number((avail - take).toFixed(4)));
+                remToDeduct = Number((remToDeduct - take).toFixed(4));
               }
-            });
-          }
-
-          const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
-
-          return {
-            ...prod,
-            stock: Math.max(0, Number((prod.stock - totalRetBaseQty).toFixed(4))),
-            ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
-          };
+            }
+          });
         }
-        return prod;
-      })
-    );
+
+        const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
+        activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
+
+        return {
+          ...prod,
+          stock: Math.max(0, Number((prod.stock - totalRetBaseQty).toFixed(4))),
+          ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
+        };
+      }
+      return prod;
+    });
+    productsRef.current = nextProducts;
+    setProducts(nextProducts);
+    syncOverrides.products = nextProducts;
 
     // 2. Auto-update Supplier Balance (Total Payable)
     if (partyDueReduced > 0 && supplier) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === supplier.id) {
-            return {
-              ...p,
-              currentBalance: Math.max(0, Number((p.currentBalance - partyDueReduced).toFixed(2))),
-            };
-          }
-          return p;
-        })
-      );
+      const nextParties = partiesRef.current.map(p => {
+        if (p.id === supplier.id) {
+          return {
+            ...p,
+            currentBalance: Math.max(0, Number((p.currentBalance - partyDueReduced).toFixed(2))),
+          };
+        }
+        return p;
+      });
+      partiesRef.current = nextParties;
+      setParties(nextParties);
+      syncOverrides.parties = nextParties;
+      changedKeys.push('parties');
     }
 
     // 3. Auto-update Original Purchase Bill amounts, due & status
@@ -10069,50 +10530,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       });
 
-      setPurchaseInvoices(prevBills =>
-        prevBills.map(bill => {
-          if (bill.id !== origBill.id) return bill;
-          const newGrandTotal = Math.max(0, Number((bill.grandTotal - invoiceGrandTotalDelta).toFixed(2)));
-          const newSubtotal = Math.max(0, Number((bill.subtotal - invoiceSubtotalDelta).toFixed(2)));
-          const newDueAmount = Math.max(0, Number((bill.dueAmount - invoiceDueDelta).toFixed(2)));
-          const newPaidAmount = Math.max(0, Number((bill.paidAmount - invoicePaidDelta).toFixed(2)));
-          const newReturnedAmount = Number(((bill.returnedAmount || 0) + returnAmount).toFixed(2));
-          const isFull = allItemsReturned || newGrandTotal <= 0;
-          const newStatus: InvoiceStatus =
-            newGrandTotal <= 0 || newDueAmount <= 0
-              ? 'PAID'
-              : newPaidAmount > 0
-                ? 'PARTIAL'
-                : 'DUE';
+      const nextPurchaseInvoices = purchaseInvoicesRef.current.map(bill => {
+        if (bill.id !== origBill.id) return bill;
+        const newGrandTotal = Math.max(0, Number((bill.grandTotal - invoiceGrandTotalDelta).toFixed(2)));
+        const newSubtotal = Math.max(0, Number((bill.subtotal - invoiceSubtotalDelta).toFixed(2)));
+        const newDueAmount = Math.max(0, Number((bill.dueAmount - invoiceDueDelta).toFixed(2)));
+        const newPaidAmount = Math.max(0, Number((bill.paidAmount - invoicePaidDelta).toFixed(2)));
+        const newReturnedAmount = Number(((bill.returnedAmount || 0) + returnAmount).toFixed(2));
+        const isFull = allItemsReturned || newGrandTotal <= 0;
+        const newStatus: InvoiceStatus =
+          newGrandTotal <= 0 || newDueAmount <= 0
+            ? 'PAID'
+            : newPaidAmount > 0
+              ? 'PARTIAL'
+              : 'DUE';
 
-          return {
-            ...bill,
-            originalGrandTotal: bill.originalGrandTotal ?? bill.grandTotal,
-            subtotal: newSubtotal,
-            grandTotal: newGrandTotal,
-            paidAmount: newPaidAmount,
-            dueAmount: newDueAmount,
-            returnedAmount: newReturnedAmount,
-            returnStatus: isFull ? 'FULL' : 'PARTIAL',
-            status: newStatus,
-          };
-        })
-      );
+        return {
+          ...bill,
+          originalGrandTotal: bill.originalGrandTotal ?? bill.grandTotal,
+          subtotal: newSubtotal,
+          grandTotal: newGrandTotal,
+          paidAmount: newPaidAmount,
+          dueAmount: newDueAmount,
+          returnedAmount: newReturnedAmount,
+          returnStatus: isFull ? 'FULL' : 'PARTIAL',
+          status: newStatus,
+        };
+      });
+      purchaseInvoicesRef.current = nextPurchaseInvoices;
+      setPurchaseInvoices(nextPurchaseInvoices);
+      syncOverrides.purchaseInvoices = nextPurchaseInvoices;
+      changedKeys.push('purchaseInvoices');
     }
 
     // 4. Increase refund wallet balance ONLY for actual cash/bank refund received back
     if (cashRefunded > 0 && returnData.refundWalletId) {
-      setWallets(prev =>
-        prev.map(w => {
-          if (w.id === returnData.refundWalletId) {
-            return {
-              ...w,
-              balance: Number((w.balance + cashRefunded).toFixed(2)),
-            };
-          }
-          return w;
-        })
-      );
+      const nextWallets = walletsRef.current.map(w => {
+        if (w.id === returnData.refundWalletId) {
+          return {
+            ...w,
+            balance: Number((w.balance + cashRefunded).toFixed(2)),
+          };
+        }
+        return w;
+      });
+      walletsRef.current = nextWallets;
+      setWallets(nextWallets);
+      syncOverrides.wallets = nextWallets;
+      changedKeys.push('wallets');
     }
 
     // 5. Log in Day Book (amount reflects actual liquid cash received; 0 if adjusted against Payable)
@@ -10136,7 +10601,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: fullTimeStamp,
     };
-    setDayBookEntries(prev => [dbEntry, ...prev]);
+    const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+    syncOverrides.dayBookEntries = nextDayBook;
 
     logActivity({
       actionType: 'USER_ACTION',
@@ -10146,8 +10614,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: newReturn.id,
       targetName: `Purchase Return #${returnNum}`,
     });
+    syncOverrides.activityLogs = activityLogsRef.current;
 
-    setPurchaseReturns(prev => [newReturn, ...prev]);
+    const nextPurchaseReturns = [newReturn, ...purchaseReturnsRef.current];
+    purchaseReturnsRef.current = nextPurchaseReturns;
+    setPurchaseReturns(nextPurchaseReturns);
+    syncOverrides.purchaseReturns = nextPurchaseReturns;
+
+    commitAndSyncState(syncOverrides, changedKeys);
+
     showToast(
       language === 'bn'
         ? `ক্রয় রিটার্ন ${returnNum} সফল! স্টক ও বিল আপডেট হয়েছে${dueAdjusted > 0 ? ` • দেনা (Payable) কমেছে ৳${dueAdjusted.toLocaleString()}` : ''}${cashRefunded > 0 ? ` • ক্যাশ রিফান্ড ৳${cashRefunded.toLocaleString()}` : ''}।`
@@ -10158,71 +10633,75 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deletePurchaseReturn = (returnIdOrNum: string) => {
-    const targetReturn = purchaseReturns.find(r => r.id === returnIdOrNum || r.returnNumber === returnIdOrNum);
+    const targetReturn = purchaseReturnsRef.current.find(r => r.id === returnIdOrNum || r.returnNumber === returnIdOrNum);
     if (!targetReturn) return;
 
+    const syncOverrides: Record<string, any> = {};
+    const changedKeys: string[] = ['products', 'purchaseReturns', 'deletedEntityIds'];
+
     // 1. Revert product stocks AND batches (add back what was returned to supplier in base units)
-    setProducts(prevProds =>
-      prevProds.map(prod => {
-        const retItems = targetReturn.items.filter(i => i.productId === prod.id);
-        if (retItems.length > 0) {
-          const totalRetBaseQty = retItems.reduce(
-            (sum, i) =>
-              sum +
-              getBaseQuantity(
-                {
-                  quantity: i.returnQuantity,
-                  unit: i.unit,
-                  conversionFactor: i.conversionFactor,
-                  baseQuantity: i.baseQuantity,
-                },
-                prod
-              ),
-            0
-          );
+    const nextProducts = productsRef.current.map(prod => {
+      const retItems = targetReturn.items.filter(i => i.productId === prod.id);
+      if (retItems.length > 0) {
+        const totalRetBaseQty = retItems.reduce(
+          (sum, i) =>
+            sum +
+            getBaseQuantity(
+              {
+                quantity: i.returnQuantity,
+                unit: i.unit,
+                conversionFactor: i.conversionFactor,
+                baseQuantity: i.baseQuantity,
+              },
+              prod
+            ),
+          0
+        );
 
-          let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
-          if (updatedBatches && updatedBatches.length > 0) {
-            retItems.forEach(retItem => {
-              const itemBaseQty = getBaseQuantity(
-                {
-                  quantity: retItem.returnQuantity,
-                  unit: retItem.unit,
-                  conversionFactor: retItem.conversionFactor,
-                  baseQuantity: retItem.baseQuantity,
-                },
-                prod
-              );
-              const matchIdx = updatedBatches!.findIndex(
-                b =>
-                  (retItem.batchNumber && b.batchNumber === retItem.batchNumber) ||
-                  b.purchaseInvoiceNo === targetReturn.originalBillNumber
-              );
-              const targetIdx = matchIdx >= 0 ? matchIdx : updatedBatches!.length - 1;
-              if (targetIdx >= 0) {
-                updatedBatches![targetIdx] = {
-                  ...updatedBatches![targetIdx],
-                  stock: Number((Number(updatedBatches![targetIdx].stock || 0) + itemBaseQty).toFixed(4)),
-                };
-              }
-            });
-          }
-
-          const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
-          activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
-          const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
-
-          return {
-            ...prod,
-            stock: Number((prod.stock + totalRetBaseQty).toFixed(4)),
-            ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
-          };
+        let updatedBatches = prod.batches ? prod.batches.map(b => ({ ...b })) : undefined;
+        if (updatedBatches && updatedBatches.length > 0) {
+          retItems.forEach(retItem => {
+            const itemBaseQty = getBaseQuantity(
+              {
+                quantity: retItem.returnQuantity,
+                unit: retItem.unit,
+                conversionFactor: retItem.conversionFactor,
+                baseQuantity: retItem.baseQuantity,
+              },
+              prod
+            );
+            const matchIdx = updatedBatches!.findIndex(
+              b =>
+                (retItem.batchNumber && b.batchNumber === retItem.batchNumber) ||
+                b.purchaseInvoiceNo === targetReturn.originalBillNumber
+            );
+            const targetIdx = matchIdx >= 0 ? matchIdx : updatedBatches!.length - 1;
+            if (targetIdx >= 0) {
+              updatedBatches![targetIdx] = {
+                ...updatedBatches![targetIdx],
+                stock: Number((Number(updatedBatches![targetIdx].stock || 0) + itemBaseQty).toFixed(4)),
+              };
+            }
+          });
         }
-        return prod;
-      })
-    );
 
-    const targetOrigBill = purchaseInvoices.find(
+        const activeBatchesWithExp = (updatedBatches || []).filter(b => Number(b.stock) > 0 && b.expDate);
+        activeBatchesWithExp.sort((a, b) => a.expDate.localeCompare(b.expDate));
+        const earliestActiveExp = activeBatchesWithExp[0]?.expDate || prod.expDate || '';
+
+        return {
+          ...prod,
+          stock: Number((prod.stock + totalRetBaseQty).toFixed(4)),
+          ...(updatedBatches ? { batches: updatedBatches, expDate: earliestActiveExp } : {}),
+        };
+      }
+      return prod;
+    });
+    productsRef.current = nextProducts;
+    setProducts(nextProducts);
+    syncOverrides.products = nextProducts;
+
+    const targetOrigBill = purchaseInvoicesRef.current.find(
       b => b.id === targetReturn.purchaseId || b.billNumber === targetReturn.originalBillNumber
     );
     const hasActiveOrigBill = Boolean(targetOrigBill);
@@ -10230,17 +10709,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // 2. Revert Supplier Balance (Total Payable restored ONLY if original bill is still active)
     const partyDueToRestore = Number(targetReturn.partyDueReduced || 0);
     if (hasActiveOrigBill && partyDueToRestore > 0 && targetReturn.supplierId) {
-      setParties(prevParties =>
-        prevParties.map(p => {
-          if (p.id === targetReturn.supplierId) {
-            return {
-              ...p,
-              currentBalance: Number((p.currentBalance + partyDueToRestore).toFixed(2)),
-            };
-          }
-          return p;
-        })
-      );
+      const nextParties = partiesRef.current.map(p => {
+        if (p.id === targetReturn.supplierId) {
+          return {
+            ...p,
+            currentBalance: Number((p.currentBalance + partyDueToRestore).toFixed(2)),
+          };
+        }
+        return p;
+      });
+      partiesRef.current = nextParties;
+      setParties(nextParties);
+      syncOverrides.parties = nextParties;
+      changedKeys.push('parties');
     }
 
     // 3. Revert Original Purchase Bill amounts, due & status
@@ -10249,33 +10730,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const paidDelta = Number(targetReturn.invoicePaidDelta ?? 0);
     const dueDelta = Number(targetReturn.invoiceDueDelta ?? 0);
     if (hasActiveOrigBill && targetOrigBill && (grandDelta > 0 || subDelta > 0 || paidDelta > 0 || dueDelta > 0)) {
-      const remainingReturnsCount = purchaseReturns.filter(
+      const remainingReturnsCount = purchaseReturnsRef.current.filter(
         r => (r.purchaseId === targetOrigBill.id || r.originalBillNumber === targetOrigBill.billNumber) && r.id !== targetReturn.id
       ).length;
 
-      setPurchaseInvoices(prevBills =>
-        prevBills.map(bill => {
-          if (bill.id !== targetOrigBill.id) return bill;
-          const restoredGrand = Number((bill.grandTotal + grandDelta).toFixed(2));
-          const restoredSub = Number((bill.subtotal + subDelta).toFixed(2));
-          const restoredPaid = Number((bill.paidAmount + paidDelta).toFixed(2));
-          const restoredDue = Number((bill.dueAmount + dueDelta).toFixed(2));
-          const restoredReturnedAmt = Math.max(0, Number(((bill.returnedAmount || 0) - targetReturn.totalAmount).toFixed(2)));
-          const restoredStatus: InvoiceStatus =
-            restoredDue <= 0 ? 'PAID' : restoredPaid > 0 ? 'PARTIAL' : 'DUE';
+      const nextPurchaseInvoices = purchaseInvoicesRef.current.map(bill => {
+        if (bill.id !== targetOrigBill.id) return bill;
+        const restoredGrand = Number((bill.grandTotal + grandDelta).toFixed(2));
+        const restoredSub = Number((bill.subtotal + subDelta).toFixed(2));
+        const restoredPaid = Number((bill.paidAmount + paidDelta).toFixed(2));
+        const restoredDue = Number((bill.dueAmount + dueDelta).toFixed(2));
+        const restoredReturnedAmt = Math.max(0, Number(((bill.returnedAmount || 0) - targetReturn.totalAmount).toFixed(2)));
+        const restoredStatus: InvoiceStatus =
+          restoredDue <= 0 ? 'PAID' : restoredPaid > 0 ? 'PARTIAL' : 'DUE';
 
-          return {
-            ...bill,
-            subtotal: restoredSub,
-            grandTotal: restoredGrand,
-            paidAmount: restoredPaid,
-            dueAmount: restoredDue,
-            returnedAmount: restoredReturnedAmt,
-            returnStatus: remainingReturnsCount === 0 || restoredReturnedAmt <= 0 ? 'NONE' : 'PARTIAL',
-            status: restoredStatus,
-          };
-        })
-      );
+        return {
+          ...bill,
+          subtotal: restoredSub,
+          grandTotal: restoredGrand,
+          paidAmount: restoredPaid,
+          dueAmount: restoredDue,
+          returnedAmount: restoredReturnedAmt,
+          returnStatus: remainingReturnsCount === 0 || restoredReturnedAmt <= 0 ? 'NONE' : 'PARTIAL',
+          status: restoredStatus,
+        };
+      });
+      purchaseInvoicesRef.current = nextPurchaseInvoices;
+      setPurchaseInvoices(nextPurchaseInvoices);
+      syncOverrides.purchaseInvoices = nextPurchaseInvoices;
+      changedKeys.push('purchaseInvoices');
     }
 
     // 4. Revert wallet balance for actual cash refund only (ONLY if original bill is still active) & remove DayBook entry
@@ -10287,24 +10770,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetReturn.refundWalletId &&
       !NON_CASH_WALLET_IDS.has(String(targetReturn.refundWalletId).toLowerCase())
     ) {
-      setWallets(prevWallets =>
-        deductAmountFromWallets(prevWallets, cashToRevert, targetReturn.refundWalletId, targetReturn.refundWalletName)
+      const nextWallets = deductAmountFromWallets(
+        walletsRef.current,
+        cashToRevert,
+        targetReturn.refundWalletId,
+        targetReturn.refundWalletName
       );
+      walletsRef.current = nextWallets;
+      setWallets(nextWallets);
+      syncOverrides.wallets = nextWallets;
+      changedKeys.push('wallets');
     }
 
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
-
-    const removedDayBookIds = dayBookEntries
+    const removedDayBookIds = dayBookEntriesRef.current
       .filter(db => db.voucherNo === targetReturn.returnNumber)
       .map(db => db.id);
     if (removedDayBookIds.length > 0) {
-      setDayBookEntries(prev => prev.filter(db => db.voucherNo !== targetReturn.returnNumber));
+      const nextDayBook = dayBookEntriesRef.current.filter(db => db.voucherNo !== targetReturn.returnNumber);
+      dayBookEntriesRef.current = nextDayBook;
+      setDayBookEntries(nextDayBook);
+      syncOverrides.dayBookEntries = nextDayBook;
+      changedKeys.push('dayBookEntries');
       recordDeletedTombstones('dayBookEntries', removedDayBookIds);
     }
 
-    setPurchaseReturns(prev => prev.filter(r => r.id !== targetReturn.id && r.returnNumber !== targetReturn.returnNumber));
+    const nextPurchaseReturns = purchaseReturnsRef.current.filter(
+      r => r.id !== targetReturn.id && r.returnNumber !== targetReturn.returnNumber
+    );
+    purchaseReturnsRef.current = nextPurchaseReturns;
+    setPurchaseReturns(nextPurchaseReturns);
+    syncOverrides.purchaseReturns = nextPurchaseReturns;
     recordDeletedTombstones('purchaseReturns', [targetReturn.id, targetReturn.returnNumber]);
+    syncOverrides.deletedEntityIds = deletedEntityIdsRef.current;
 
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
@@ -10320,6 +10817,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           snapshot: targetReturn,
         },
       ]);
+      commitAndSyncState(syncOverrides, changedKeys);
       showToast(
         language === 'bn'
           ? `অ্যাডমিন ডিলিট: ফেরত বিল ${targetReturn.returnNumber} সফটওয়্যার থেকে মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।`
@@ -10337,6 +10835,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: targetReturn.id,
       targetName: `Purchase Return #${targetReturn.returnNumber}`,
     });
+    syncOverrides.activityLogs = activityLogsRef.current;
+    changedKeys.push('activityLogs');
+
+    commitAndSyncState(syncOverrides, changedKeys);
 
     showToast(
       language === 'bn'
@@ -10353,9 +10855,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     date: string;
     remarks: string;
   }): boolean => {
-    const supplier = parties.find(p => p.id === data.partyId);
-    const wallet = wallets.find(w => w.id === data.walletId);
-    const voucherNo = `PAY-2026-${700 + dayBookEntries.length + 1}`;
+    const supplier = partiesRef.current.find(p => p.id === data.partyId);
+    const wallet = walletsRef.current.find(w => w.id === data.walletId);
+    const voucherNo = `PAY-2026-${700 + dayBookEntriesRef.current.length + 1}`;
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
 
     if (!supplier) {
@@ -10417,30 +10919,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     // 1. Decrease supplier payable
-    setParties(prev =>
-      prev.map(p => {
-        if (p.id === data.partyId) {
-          return {
-            ...p,
-            currentBalance: Math.max(0, p.currentBalance - data.amount),
-          };
-        }
-        return p;
-      })
-    );
+    const nextParties = partiesRef.current.map(p => {
+      if (p.id === data.partyId) {
+        return {
+          ...p,
+          currentBalance: Math.max(0, p.currentBalance - data.amount),
+        };
+      }
+      return p;
+    });
+    partiesRef.current = nextParties;
+    setParties(nextParties);
 
     // 2. Deduct from wallet (never below 0)
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === data.walletId) {
-          return {
-            ...w,
-            balance: Math.max(0, Number((w.balance - data.amount).toFixed(2))),
-          };
-        }
-        return w;
-      })
-    );
+    const nextWallets = walletsRef.current.map(w => {
+      if (w.id === data.walletId) {
+        return {
+          ...w,
+          balance: Math.max(0, Number((w.balance - data.amount).toFixed(2))),
+        };
+      }
+      return w;
+    });
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
 
     // 3. Day book log
     const entry: DayBookEntry = {
@@ -10460,7 +10962,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${data.date} ${nowTime}`,
     };
-    setDayBookEntries(prev => [entry, ...prev]);
+    const nextDayBook = [entry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+
+    commitAndSyncState(
+      {
+        parties: nextParties,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+      },
+      ['parties', 'wallets', 'dayBookEntries']
+    );
 
     const remainingDue = Math.max(0, (supplier?.currentBalance || 0) - data.amount);
 
@@ -10496,7 +11009,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     schemeData: Omit<InstallmentScheme, 'id' | 'schemeNumber' | 'createdAt'>,
     options?: { skipDayBookAndWallet?: boolean }
   ): InstallmentScheme => {
-    const schemeNum = `EMI-2026-${300 + installmentSchemes.length + 1}`;
+    const schemeNum = `EMI-2026-${300 + installmentSchemesRef.current.length + 1}`;
     const today = new Date().toISOString().split('T')[0];
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
 
@@ -10520,34 +11033,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: `${today} ${nowTime}`,
     };
 
+    const syncOverrides: Record<string, any> = {};
+    const changedKeys: string[] = ['installmentSchemes'];
+
     // If downpayment is received, log in daybook and update wallet (if not skipped because invoice already processed it)
     if (schemeData.downPayment > 0 && !options?.skipDayBookAndWallet) {
-      const defaultWallet = wallets[0]; // Cash drawer
-      setWallets(prev =>
-        prev.map(w => (w.id === defaultWallet.id ? { ...w, balance: w.balance + schemeData.downPayment } : w))
-      );
+      const defaultWallet = walletsRef.current[0]; // Cash drawer
+      if (defaultWallet) {
+        const nextWallets = walletsRef.current.map(w =>
+          w.id === defaultWallet.id ? { ...w, balance: w.balance + schemeData.downPayment } : w
+        );
+        walletsRef.current = nextWallets;
+        setWallets(nextWallets);
+        syncOverrides.wallets = nextWallets;
+        changedKeys.push('wallets');
 
-      const dbEntry: DayBookEntry = {
-        id: `db-${Date.now()}`,
-        voucherNo: schemeNum,
-        date: today,
-        type: 'EMI_COLLECTION',
-        flow: 'IN',
-        partyId: schemeData.customerId,
-        partyName: schemeData.customerName,
-        partyType: 'CUSTOMER',
-        amount: schemeData.downPayment,
-        walletId: defaultWallet.id,
-        walletName: defaultWallet.name,
-        referenceNo: schemeNum,
-        remarks: `Down Payment for Installment Scheme: ${schemeData.productName}`,
-        createdBy: currentUser?.id || 'usr-1',
-        createdAt: `${today} ${nowTime}`,
-      };
-      setDayBookEntries(prev => [dbEntry, ...prev]);
+        const dbEntry: DayBookEntry = {
+          id: `db-${Date.now()}`,
+          voucherNo: schemeNum,
+          date: today,
+          type: 'EMI_COLLECTION',
+          flow: 'IN',
+          partyId: schemeData.customerId,
+          partyName: schemeData.customerName,
+          partyType: 'CUSTOMER',
+          amount: schemeData.downPayment,
+          walletId: defaultWallet.id,
+          walletName: defaultWallet.name,
+          referenceNo: schemeNum,
+          remarks: `Down Payment for Installment Scheme: ${schemeData.productName}`,
+          createdBy: currentUser?.id || 'usr-1',
+          createdAt: `${today} ${nowTime}`,
+        };
+        const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+        dayBookEntriesRef.current = nextDayBook;
+        setDayBookEntries(nextDayBook);
+        syncOverrides.dayBookEntries = nextDayBook;
+        changedKeys.push('dayBookEntries');
+      }
     }
 
-    setInstallmentSchemes(prev => [newScheme, ...prev]);
+    const nextSchemes = [newScheme, ...installmentSchemesRef.current];
+    installmentSchemesRef.current = nextSchemes;
+    setInstallmentSchemes(nextSchemes);
+    syncOverrides.installmentSchemes = nextSchemes;
+
+    commitAndSyncState(syncOverrides, changedKeys);
+
     showToast(
       language === 'bn'
         ? `কিস্তি স্কিম ${schemeNum} সফলভাবে তৈরি হয়েছে!`
@@ -10566,95 +11098,93 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     const today = new Date().toISOString().split('T')[0];
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
-    const targetWallet = wallets.find(w => w.id === walletId) || wallets[0];
+    const targetWallet = walletsRef.current.find(w => w.id === walletId) || walletsRef.current[0];
     const receiptNo = `EMI-REC-${Date.now().toString().slice(-4)}`;
     const totalCollected = amount + penalty;
 
-    let schemeObj: InstallmentScheme | undefined;
-
+    const schemeObj = installmentSchemesRef.current.find(sc => sc.id === schemeId);
     const collectorName = currentUser?.fullName || currentUser?.username || 'Admin';
 
-    setInstallmentSchemes(prev =>
-      prev.map(sc => {
-        if (sc.id === schemeId) {
-          schemeObj = sc;
-          const updatedSchedules = sc.schedules.map(sched => {
-            if (sched.installmentNo === installmentNo) {
-              return {
-                ...sched,
-                paidAmount: amount,
-                penalty: penalty,
-                paidDate: today,
-                status: 'PAID' as const,
-                paymentMethod,
-                walletId,
-                receiptVoucherNo: receiptNo,
-                collectedBy: collectorName,
-              };
-            }
-            return sched;
-          });
+    const nextSchemes = installmentSchemesRef.current.map(sc => {
+      if (sc.id === schemeId) {
+        const updatedSchedules = sc.schedules.map(sched => {
+          if (sched.installmentNo === installmentNo) {
+            return {
+              ...sched,
+              paidAmount: amount,
+              penalty: penalty,
+              paidDate: today,
+              status: 'PAID' as const,
+              paymentMethod,
+              walletId,
+              receiptVoucherNo: receiptNo,
+              collectedBy: collectorName,
+            };
+          }
+          return sched;
+        });
 
-          // Check if all are paid
-          const allPaid = updatedSchedules.every(s => s.status === 'PAID');
-          const existingContributors = sc.contributors || [
-            {
-              action: 'Created EMI Scheme',
-              actionBn: 'কিস্তি স্কিম চালু',
-              userName: sc.createdBy || 'Admin',
-              timestamp: sc.createdAt,
-            },
-          ];
+        // Check if all are paid
+        const allPaid = updatedSchedules.every(s => s.status === 'PAID');
+        const existingContributors = sc.contributors || [
+          {
+            action: 'Created EMI Scheme',
+            actionBn: 'কিস্তি স্কিম চালু',
+            userName: sc.createdBy || 'Admin',
+            timestamp: sc.createdAt,
+          },
+        ];
 
-          const newContributors = [
-            ...existingContributors,
-            {
-              action: `Collected Installment #${installmentNo}`,
-              actionBn: `কিস্তি #${installmentNo} আদায়`,
-              userName: collectorName,
-              userId: currentUser?.id,
-              userRole: currentUser?.role,
-              timestamp: `${today} ${nowTime}`,
-            },
-            ...(allPaid
-              ? [
-                  {
-                    action: 'All Installments Completed',
-                    actionBn: 'সকল কিস্তি পরিশোধ সম্পন্ন',
-                    userName: collectorName,
-                    userId: currentUser?.id,
-                    userRole: currentUser?.role,
-                    timestamp: `${today} ${nowTime}`,
-                  },
-                ]
-              : []),
-          ];
+        const newContributors = [
+          ...existingContributors,
+          {
+            action: `Collected Installment #${installmentNo}`,
+            actionBn: `কিস্তি #${installmentNo} আদায়`,
+            userName: collectorName,
+            userId: currentUser?.id,
+            userRole: currentUser?.role,
+            timestamp: `${today} ${nowTime}`,
+          },
+          ...(allPaid
+            ? [
+                {
+                  action: 'All Installments Completed',
+                  actionBn: 'সকল কিস্তি পরিশোধ সম্পন্ন',
+                  userName: collectorName,
+                  userId: currentUser?.id,
+                  userRole: currentUser?.role,
+                  timestamp: `${today} ${nowTime}`,
+                },
+              ]
+            : []),
+        ];
 
-          return {
-            ...sc,
-            status: allPaid ? ('COMPLETED' as const) : sc.status,
-            completedBy: allPaid ? collectorName : sc.completedBy,
-            updatedBy: collectorName,
-            contributors: newContributors,
-            schedules: updatedSchedules,
-          };
-        }
-        return sc;
-      })
-    );
+        return {
+          ...sc,
+          status: allPaid ? ('COMPLETED' as const) : sc.status,
+          completedBy: allPaid ? collectorName : sc.completedBy,
+          updatedBy: collectorName,
+          contributors: newContributors,
+          schedules: updatedSchedules,
+        };
+      }
+      return sc;
+    });
+    installmentSchemesRef.current = nextSchemes;
+    setInstallmentSchemes(nextSchemes);
 
     // 1. Update wallet balance
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === walletId) {
-          return {
-            ...w,
-            balance: w.balance + totalCollected,
-          };
-        }
-        return w;
-      })
-    );
+    const nextWallets = walletsRef.current.map(w => {
+      if (w.id === walletId) {
+        return {
+          ...w,
+          balance: w.balance + totalCollected,
+        };
+      }
+      return w;
+    });
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
 
     // 2. Day book log
     const dbEntry: DayBookEntry = {
@@ -10674,7 +11204,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${today} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dbEntry, ...prev]);
+    const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+
+    commitAndSyncState(
+      {
+        installmentSchemes: nextSchemes,
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+      },
+      ['installmentSchemes', 'wallets', 'dayBookEntries']
+    );
 
     // Open EMI Receipt
     const totalPaidSoFar = schemeObj ? schemeObj.schedules.filter(s => s.status === 'PAID' || s.installmentNo === installmentNo).reduce((sum, s) => sum + (s.paidAmount || s.amount), 0) : 0;
@@ -10716,8 +11257,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteInstallmentScheme = (id: string) => {
-    const scheme = installmentSchemes.find(s => s.id === id);
-    setInstallmentSchemes(prev => prev.filter(s => s.id !== id));
+    const scheme = installmentSchemesRef.current.find(s => s.id === id);
+    const nextSchemes = installmentSchemesRef.current.filter(s => s.id !== id);
+    installmentSchemesRef.current = nextSchemes;
+    setInstallmentSchemes(nextSchemes);
     recordDeletedTombstones('installmentSchemes', [id]);
     if (isAdminUser()) {
       archiveAdminDeletion([
@@ -10731,6 +11274,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           snapshot: scheme || { id },
         },
       ]);
+      commitAndSyncState(
+        {
+          installmentSchemes: nextSchemes,
+          deletedEntityIds: deletedEntityIdsRef.current,
+        },
+        ['installmentSchemes', 'deletedEntityIds']
+      );
       showToast(
         language === 'bn'
           ? 'কিস্তি স্কিমটি সফটওয়্যার থেকে মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।'
@@ -10739,6 +11289,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
+    commitAndSyncState(
+      {
+        installmentSchemes: nextSchemes,
+        deletedEntityIds: deletedEntityIdsRef.current,
+      },
+      ['installmentSchemes', 'deletedEntityIds']
+    );
     showToast(
       language === 'bn' ? 'কিস্তি স্কিমটি মুছে ফেলা হয়েছে' : 'Installment scheme deleted',
       'info'
@@ -10990,8 +11547,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `w-${Date.now()}`,
       createdBy: currentUser?.id || 'usr-1',
     };
-    markLocalStateMutated();
-    setWallets(prev => [...prev, newWallet]);
+    const nextWallets = [...walletsRef.current, newWallet];
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
+
+    const syncOverrides: Record<string, any> = { wallets: nextWallets };
+    const changedKeys: string[] = ['wallets'];
 
     if (safeBalance > 0) {
       const today = new Date().toISOString().split('T')[0];
@@ -11013,8 +11574,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdBy: currentUser?.id || 'usr-1',
         createdAt: `${today} ${nowTime}`,
       };
-      setDayBookEntries(prev => [dbEntry, ...prev]);
+      const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+      dayBookEntriesRef.current = nextDayBook;
+      setDayBookEntries(nextDayBook);
+      syncOverrides.dayBookEntries = nextDayBook;
+      changedKeys.push('dayBookEntries');
     }
+
+    commitAndSyncState(syncOverrides, changedKeys);
 
     showToast(
       language === 'bn'
@@ -11031,23 +11598,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
-    markLocalStateMutated();
-    setWallets(prev =>
-      prev.map(w =>
-        w.id === id
-          ? {
-              ...w,
-              ...updates,
-              balance: updates.balance !== undefined ? clampNonNegative(updates.balance, 2) : w.balance,
-            }
-          : w
-      )
+    const nextWallets = walletsRef.current.map(w =>
+      w.id === id
+        ? {
+            ...w,
+            ...updates,
+            balance: updates.balance !== undefined ? clampNonNegative(updates.balance, 2) : w.balance,
+          }
+        : w
     );
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
+    commitAndSyncState({ wallets: nextWallets }, ['wallets']);
     showToast(language === 'bn' ? 'ওয়ালেট তথ্য আপডেট হয়েছে।' : 'Wallet updated.');
   };
 
   const deleteWallet = (id: string) => {
-    if (wallets.length <= 1) {
+    if (walletsRef.current.length <= 1) {
       showToast(
         language === 'bn' ? 'কমপক্ষে একটি ওয়ালেট থাকা বাধ্যতামূলক।' : 'At least one wallet/account must remain.',
         'error'
@@ -11055,13 +11622,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    const wallet = wallets.find(w => w.id === id);
+    const wallet = walletsRef.current.find(w => w.id === id);
     if (!wallet) return;
 
-    const hasTransactions = dayBookEntries?.some(t => t.walletId === id);
-    const hasSales = saleInvoices?.some(inv => inv.walletId === id);
-    const hasPurchases = purchaseInvoices?.some(inv => inv.walletId === id);
-    const hasExpenses = expenseVouchers?.some(v => v.walletId === id);
+    const hasTransactions = dayBookEntriesRef.current?.some(t => t.walletId === id);
+    const hasSales = saleInvoicesRef.current?.some(inv => inv.walletId === id);
+    const hasPurchases = purchaseInvoicesRef.current?.some(inv => inv.walletId === id);
+    const hasExpenses = expenseVouchersRef.current?.some(v => v.walletId === id);
 
     if (wallet.balance !== 0 || hasTransactions || hasSales || hasPurchases || hasExpenses) {
       showToast(
@@ -11073,8 +11640,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    markLocalStateMutated();
-    setWallets(prev => prev.filter(w => w.id !== id));
+    const nextWallets = walletsRef.current.filter(w => w.id !== id);
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
     recordDeletedTombstones('wallets', [id]);
     if (isAdminUser()) {
       archiveAdminDeletion([
@@ -11087,6 +11655,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           snapshot: wallet,
         },
       ]);
+      commitAndSyncState(
+        { wallets: nextWallets, deletedEntityIds: deletedEntityIdsRef.current },
+        ['wallets', 'deletedEntityIds']
+      );
       showToast(
         language === 'bn'
           ? 'ওয়ালেট সফটওয়্যার থেকে মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।'
@@ -11095,6 +11667,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
+    commitAndSyncState(
+      { wallets: nextWallets, deletedEntityIds: deletedEntityIdsRef.current },
+      ['wallets', 'deletedEntityIds']
+    );
     showToast(
       language === 'bn' ? 'ওয়ালেট সফলভাবে মুছে ফেলা হয়েছে।' : 'Wallet deleted successfully.',
       'info'
@@ -11102,8 +11678,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const transferWalletFunds = (fromWalletId: string, toWalletId: string, amount: number, notes?: string) => {
-    const fromW = wallets.find(w => w.id === fromWalletId);
-    const toW = wallets.find(w => w.id === toWalletId);
+    const fromW = walletsRef.current.find(w => w.id === fromWalletId);
+    const toW = walletsRef.current.find(w => w.id === toWalletId);
 
     if (!fromW || !toW || amount <= 0) return;
     if (fromW.balance < amount) {
@@ -11111,14 +11687,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    markLocalStateMutated();
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === fromWalletId) return { ...w, balance: Math.max(0, Number((w.balance - amount).toFixed(2))) };
-        if (w.id === toWalletId) return { ...w, balance: Number((w.balance + amount).toFixed(2)) };
-        return w;
-      })
-    );
+    const nextWallets = walletsRef.current.map(w => {
+      if (w.id === fromWalletId) return { ...w, balance: Math.max(0, Number((w.balance - amount).toFixed(2))) };
+      if (w.id === toWalletId) return { ...w, balance: Number((w.balance + amount).toFixed(2)) };
+      return w;
+    });
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
 
     const today = getLocalDateString();
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
@@ -11142,7 +11717,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${today} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dbEntry, ...prev]);
+    const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+
+    commitAndSyncState(
+      { wallets: nextWallets, dayBookEntries: nextDayBook },
+      ['wallets', 'dayBookEntries']
+    );
 
     showToast(
       language === 'bn'
@@ -11160,24 +11742,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `exp-cat-${Date.now()}`,
       createdBy: currentUser?.id || 'usr-1',
     };
-    setExpenseCategories(prev => [...prev, newCat]);
+    const nextCategories = [...expenseCategoriesRef.current, newCat];
+    expenseCategoriesRef.current = nextCategories;
+    setExpenseCategories(nextCategories);
+    commitAndSyncState({ expenseCategories: nextCategories }, ['expenseCategories']);
     showToast(language === 'bn' ? 'খরচের খাত যুক্ত হয়েছে।' : 'Expense category added.');
   };
 
   const updateExpenseCategory = (id: string, updates: Partial<ExpenseCategory>) => {
-    setExpenseCategories(prev => prev.map(c => (c.id === id ? { ...c, ...updates } : c)));
+    const nextCategories = expenseCategoriesRef.current.map(c => (c.id === id ? { ...c, ...updates } : c));
+    expenseCategoriesRef.current = nextCategories;
+    setExpenseCategories(nextCategories);
+    commitAndSyncState({ expenseCategories: nextCategories }, ['expenseCategories']);
     showToast(language === 'bn' ? 'খাত আপডেট হয়েছে।' : 'Category updated.');
   };
 
   const deleteExpenseCategory = (id: string) => {
     // Optional: Check if category is used in vouchers before deleting
-    const isUsed = expenseVouchers.some(v => v.categoryId === id);
+    const isUsed = expenseVouchersRef.current.some(v => v.categoryId === id);
     if (isUsed) {
       showToast(language === 'bn' ? 'এই খাতটি ভাউচারে ব্যবহৃত হয়েছে, মুছা যাবে না।' : 'Category is in use, cannot delete.', 'error');
       return;
     }
-    const cat = expenseCategories.find(c => c.id === id);
-    setExpenseCategories(prev => prev.filter(c => c.id !== id));
+    const cat = expenseCategoriesRef.current.find(c => c.id === id);
+    const nextCategories = expenseCategoriesRef.current.filter(c => c.id !== id);
+    expenseCategoriesRef.current = nextCategories;
+    setExpenseCategories(nextCategories);
     recordDeletedTombstones('expenseCategories', [id]);
     if (isAdminUser()) {
       archiveAdminDeletion([
@@ -11189,6 +11779,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           snapshot: cat || { id },
         },
       ]);
+      commitAndSyncState(
+        { expenseCategories: nextCategories, deletedEntityIds: deletedEntityIdsRef.current },
+        ['expenseCategories', 'deletedEntityIds']
+      );
       showToast(
         language === 'bn'
           ? 'খরচের খাত সফটওয়্যার থেকে মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।'
@@ -11197,14 +11791,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
+    commitAndSyncState(
+      { expenseCategories: nextCategories, deletedEntityIds: deletedEntityIdsRef.current },
+      ['expenseCategories', 'deletedEntityIds']
+    );
     showToast(language === 'bn' ? 'খাত মুছে ফেলা হয়েছে।' : 'Category deleted.', 'success');
   };
 
   const addExpenseVoucher = (vData: Omit<ExpenseVoucher, 'id' | 'voucherNo' | 'createdAt'>): ExpenseVoucher | null => {
-    const voucherNo = `EXP-2026-${100 + expenseVouchers.length + 1}`;
+    const voucherNo = `EXP-2026-${100 + expenseVouchersRef.current.length + 1}`;
     const today = new Date().toISOString().split('T')[0];
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
-    const targetWallet = wallets.find(w => w.id === vData.walletId);
+    const targetWallet = walletsRef.current.find(w => w.id === vData.walletId);
 
     if (!targetWallet) {
       showToast(
@@ -11241,20 +11839,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     // Deduct from wallet (never below 0)
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === vData.walletId) {
-          return {
-            ...w,
-            balance: Math.max(0, Number((w.balance - vData.amount).toFixed(2))),
-          };
-        }
-        return w;
-      })
-    );
-
-    lastPushTimeRef.current = Date.now();
-    hasUnsyncedChangesRef.current = true;
+    const nextWallets = walletsRef.current.map(w => {
+      if (w.id === vData.walletId) {
+        return {
+          ...w,
+          balance: Math.max(0, Number((w.balance - vData.amount).toFixed(2))),
+        };
+      }
+      return w;
+    });
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
 
     // Day Book
     const dbEntry: DayBookEntry = {
@@ -11274,9 +11869,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${today} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dbEntry, ...prev]);
+    const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
 
-    setExpenseVouchers(prev => [newVoucher, ...prev.filter(e => e.id !== newVoucher.id)]);
+    const nextVouchers = [newVoucher, ...expenseVouchersRef.current.filter(e => e.id !== newVoucher.id)];
+    expenseVouchersRef.current = nextVouchers;
+    setExpenseVouchers(nextVouchers);
+
+    commitAndSyncState(
+      {
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        expenseVouchers: nextVouchers,
+      },
+      ['wallets', 'dayBookEntries', 'expenseVouchers']
+    );
+
     showToast(
       language === 'bn'
         ? `খরচের ভাউচার ${voucherNo} সংরক্ষিত হয়েছে।`
@@ -11286,23 +11895,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteExpenseVoucher = (id: string, reason?: string) => {
-    const target = expenseVouchers.find(e => e.id === id);
+    const target = expenseVouchersRef.current.find(e => e.id === id);
     if (!target) return;
-    setWallets(prev =>
-      prev.map(w => (w.id === target.walletId ? { ...w, balance: w.balance + target.amount } : w))
+
+    const nextWallets = walletsRef.current.map(w =>
+      w.id === target.walletId ? { ...w, balance: w.balance + target.amount } : w
     );
-    setExpenseVouchers(prev => prev.filter(e => e.id !== id));
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
+
+    const nextVouchers = expenseVouchersRef.current.filter(e => e.id !== id);
+    expenseVouchersRef.current = nextVouchers;
+    setExpenseVouchers(nextVouchers);
     recordDeletedTombstones('expenseVouchers', [id]);
 
+    const syncOverrides: Record<string, any> = {
+      wallets: nextWallets,
+      expenseVouchers: nextVouchers,
+      deletedEntityIds: deletedEntityIdsRef.current,
+    };
+    const changedKeys: string[] = ['wallets', 'expenseVouchers', 'deletedEntityIds'];
+
     // Also remove linked DayBook entry so deleted expense leaves zero trace
-    const removedDayBookIds = dayBookEntries
+    const removedDayBookIds = dayBookEntriesRef.current
       .filter(e => e.voucherNo === target.voucherNo || e.referenceNo === target.voucherNo)
       .map(e => e.id);
     if (removedDayBookIds.length > 0) {
-      setDayBookEntries(prev => prev.filter(e => e.voucherNo !== target.voucherNo && e.referenceNo !== target.voucherNo));
+      const nextDayBook = dayBookEntriesRef.current.filter(
+        e => e.voucherNo !== target.voucherNo && e.referenceNo !== target.voucherNo
+      );
+      dayBookEntriesRef.current = nextDayBook;
+      setDayBookEntries(nextDayBook);
+      syncOverrides.dayBookEntries = nextDayBook;
+      changedKeys.push('dayBookEntries');
       recordDeletedTombstones('dayBookEntries', removedDayBookIds);
+      syncOverrides.deletedEntityIds = deletedEntityIdsRef.current;
     }
-    
+
     const nowStr = formatDeletionTimestamp();
     if (isAdminUser()) {
       archiveAdminDeletion([
@@ -11317,6 +11946,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           snapshot: target,
         },
       ]);
+      commitAndSyncState(syncOverrides, changedKeys);
       showToast(
         language === 'bn'
           ? `অ্যাডমিন ডিলিট: খরচের ভাউচার #${target.voucherNo} সফটওয়্যার থেকে সম্পূর্ণ মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।`
@@ -11334,6 +11964,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetId: target.id,
       targetName: `Expense Voucher #${target.voucherNo}`,
     });
+    syncOverrides.activityLogs = activityLogsRef.current;
+    changedKeys.push('activityLogs');
+
+    commitAndSyncState(syncOverrides, changedKeys);
 
     showToast(
       language === 'bn'
@@ -11352,21 +11986,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `emp-${Date.now()}`,
       createdBy: currentUser?.id || 'usr-1',
     };
-    setEmployees(prev => [...prev, newEmp]);
+    const nextEmployees = [...employeesRef.current, newEmp];
+    employeesRef.current = nextEmployees;
+    setEmployees(nextEmployees);
+    commitAndSyncState({ employees: nextEmployees }, ['employees']);
     showToast(language === 'bn' ? 'নতুন কর্মচারী যুক্ত হয়েছে।' : 'Employee added successfully.');
   };
 
   const updateEmployee = (id: string, updates: Partial<Employee>) => {
-    setEmployees(prev => prev.map(e => (e.id === id ? { ...e, ...updates } : e)));
+    const nextEmployees = employeesRef.current.map(e => (e.id === id ? { ...e, ...updates } : e));
+    employeesRef.current = nextEmployees;
+    setEmployees(nextEmployees);
+    commitAndSyncState({ employees: nextEmployees }, ['employees']);
     showToast(language === 'bn' ? 'কর্মচারীর তথ্য আপডেট হয়েছে।' : 'Employee updated.');
   };
 
   const deleteEmployee = (id: string) => {
-    const emp = employees.find(e => e.id === id);
+    const emp = employeesRef.current.find(e => e.id === id);
     if (!emp) return;
 
-    const hasAdvances = advanceSalaries?.some(a => a.employeeId === id);
-    const hasExpenses = expenseVouchers?.some(v => v.employeeId === id || v.payee === emp.name);
+    const hasAdvances = advanceSalariesRef.current?.some(a => a.employeeId === id);
+    const hasExpenses = expenseVouchersRef.current?.some(v => v.employeeId === id || v.payee === emp.name);
 
     if (hasAdvances || hasExpenses) {
       showToast(
@@ -11378,7 +12018,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    setEmployees(prev => prev.filter(e => e.id !== id));
+    const nextEmployees = employeesRef.current.filter(e => e.id !== id);
+    employeesRef.current = nextEmployees;
+    setEmployees(nextEmployees);
     recordDeletedTombstones('employees', [id]);
     if (isAdminUser()) {
       archiveAdminDeletion([
@@ -11392,6 +12034,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           snapshot: emp,
         },
       ]);
+      commitAndSyncState(
+        { employees: nextEmployees, deletedEntityIds: deletedEntityIdsRef.current },
+        ['employees', 'deletedEntityIds']
+      );
       showToast(
         language === 'bn'
           ? `কর্মচারী ${emp.name} সফটওয়্যার থেকে মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।`
@@ -11400,6 +12046,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
+    commitAndSyncState(
+      { employees: nextEmployees, deletedEntityIds: deletedEntityIdsRef.current },
+      ['employees', 'deletedEntityIds']
+    );
     showToast(
       language === 'bn'
         ? `কর্মচারী ${emp.name} তালিকা থেকে মুছে ফেলা হয়েছে।`
@@ -11419,11 +12069,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       refundWalletId?: string;
     }
   ) => {
-    const emp = employees.find(e => e.id === id);
+    const emp = employeesRef.current.find(e => e.id === id);
     if (!emp) return;
 
     const settlementAmt = data.finalSettlementAmount || 0;
-    const targetWallet = data.refundWalletId ? wallets.find(w => w.id === data.refundWalletId) : undefined;
+    const targetWallet = data.refundWalletId ? walletsRef.current.find(w => w.id === data.refundWalletId) : undefined;
+
+    const syncOverrides: Record<string, any> = {};
+    const changedKeys: string[] = ['employees'];
 
     // If final settlement is to be paid from wallet
     if (data.finalSettlementPaid && settlementAmt > 0 && targetWallet) {
@@ -11438,13 +12091,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       // Deduct from wallet (never below 0)
-      setWallets(prev =>
-        prev.map(w =>
-          w.id === targetWallet.id
-            ? { ...w, balance: Math.max(0, Number((w.balance - settlementAmt).toFixed(2))) }
-            : w
-        )
+      const nextWallets = walletsRef.current.map(w =>
+        w.id === targetWallet.id
+          ? { ...w, balance: Math.max(0, Number((w.balance - settlementAmt).toFixed(2))) }
+          : w
       );
+      walletsRef.current = nextWallets;
+      setWallets(nextWallets);
+      syncOverrides.wallets = nextWallets;
+      changedKeys.push('wallets');
 
       const today = data.resignedDate || new Date().toISOString().split('T')[0];
       const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
@@ -11468,26 +12123,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdBy: currentUser?.id || 'usr-1',
         createdAt: `${today} ${nowTime}`,
       };
-      setDayBookEntries(prev => [dbEntry, ...prev]);
+      const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+      dayBookEntriesRef.current = nextDayBook;
+      setDayBookEntries(nextDayBook);
+      syncOverrides.dayBookEntries = nextDayBook;
+      changedKeys.push('dayBookEntries');
     }
 
-    setEmployees(prev =>
-      prev.map(e =>
-        e.id === id
-          ? {
-              ...e,
-              status: 'RESIGNED' as const,
-              resignedDate: data.resignedDate || new Date().toISOString().split('T')[0],
-              resignationReason: data.resignationReason,
-              settlementNotes: data.settlementNotes || '',
-              finalSettlementAmount: settlementAmt,
-              finalSettlementPaid: !!data.finalSettlementPaid,
-              settlementWalletId: targetWallet?.id,
-              settlementWalletName: targetWallet?.name,
-            }
-          : e
-      )
+    const nextEmployees = employeesRef.current.map(e =>
+      e.id === id
+        ? {
+            ...e,
+            status: 'RESIGNED' as const,
+            resignedDate: data.resignedDate || new Date().toISOString().split('T')[0],
+            resignationReason: data.resignationReason,
+            settlementNotes: data.settlementNotes || '',
+            finalSettlementAmount: settlementAmt,
+            finalSettlementPaid: !!data.finalSettlementPaid,
+            settlementWalletId: targetWallet?.id,
+            settlementWalletName: targetWallet?.name,
+          }
+        : e
     );
+    employeesRef.current = nextEmployees;
+    setEmployees(nextEmployees);
+    syncOverrides.employees = nextEmployees;
+
+    commitAndSyncState(syncOverrides, changedKeys);
 
     showToast(
       language === 'bn'
@@ -11498,21 +12160,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const rejoinEmployee = (id: string) => {
-    const emp = employees.find(e => e.id === id);
+    const emp = employeesRef.current.find(e => e.id === id);
     if (!emp) return;
 
-    setEmployees(prev =>
-      prev.map(e =>
-        e.id === id
-          ? {
-              ...e,
-              status: 'ACTIVE' as const,
-              resignedDate: undefined,
-              resignationReason: undefined,
-            }
-          : e
-      )
+    const nextEmployees = employeesRef.current.map(e =>
+      e.id === id
+        ? {
+            ...e,
+            status: 'ACTIVE' as const,
+            resignedDate: undefined,
+            resignationReason: undefined,
+          }
+        : e
     );
+    employeesRef.current = nextEmployees;
+    setEmployees(nextEmployees);
+    commitAndSyncState({ employees: nextEmployees }, ['employees']);
 
     showToast(
       language === 'bn'
@@ -11523,10 +12186,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addAdvanceSalary = (advData: Omit<AdvanceSalary, 'id' | 'voucherNo' | 'createdAt' | 'isDeducted'>) => {
-    const voucherNo = `ADV-2026-${500 + advanceSalaries.length + 1}`;
+    const voucherNo = `ADV-2026-${500 + advanceSalariesRef.current.length + 1}`;
     const today = new Date().toISOString().split('T')[0];
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
-    const targetWallet = wallets.find(w => w.id === advData.walletId);
+    const targetWallet = walletsRef.current.find(w => w.id === advData.walletId);
 
     if (!targetWallet) {
       showToast(
@@ -11564,17 +12227,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     // Deduct from wallet (never below 0)
-    setWallets(prev =>
-      prev.map(w => {
-        if (w.id === advData.walletId) {
-          return {
-            ...w,
-            balance: Math.max(0, Number((w.balance - advData.amount).toFixed(2))),
-          };
-        }
-        return w;
-      })
-    );
+    const nextWallets = walletsRef.current.map(w => {
+      if (w.id === advData.walletId) {
+        return {
+          ...w,
+          balance: Math.max(0, Number((w.balance - advData.amount).toFixed(2))),
+        };
+      }
+      return w;
+    });
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
 
     // Day Book
     const dbEntry: DayBookEntry = {
@@ -11594,9 +12257,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: currentUser?.id || 'usr-1',
       createdAt: `${today} ${nowTime}`,
     };
-    setDayBookEntries(prev => [dbEntry, ...prev]);
+    const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
 
-    setAdvanceSalaries(prev => [newAdv, ...prev]);
+    const nextAdvances = [newAdv, ...advanceSalariesRef.current];
+    advanceSalariesRef.current = nextAdvances;
+    setAdvanceSalaries(nextAdvances);
+
+    commitAndSyncState(
+      {
+        wallets: nextWallets,
+        dayBookEntries: nextDayBook,
+        advanceSalaries: nextAdvances,
+      },
+      ['wallets', 'dayBookEntries', 'advanceSalaries']
+    );
+
     showToast(
       language === 'bn'
         ? `অগ্রিম বেতন ভাউচার ${voucherNo} সম্পন্ন হয়েছে।`
@@ -11605,8 +12282,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const giveAdvanceSalary = (adv: { employeeId: string; amount: number; walletId: string; reason: string; date: string }) => {
-    const emp = employees.find(e => e.id === adv.employeeId);
-    const targetWallet = wallets.find(w => w.id === adv.walletId);
+    const emp = employeesRef.current.find(e => e.id === adv.employeeId);
+    const targetWallet = walletsRef.current.find(w => w.id === adv.walletId);
     addAdvanceSalary({
       employeeId: adv.employeeId,
       employeeName: emp?.name || 'Employee',
@@ -11628,7 +12305,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notes?: string;
     paymentDate?: string;
   }): boolean => {
-    const emp = employees.find(e => e.id === payment.employeeId);
+    const emp = employeesRef.current.find(e => e.id === payment.employeeId);
     if (!emp) {
       showToast(language === 'bn' ? 'কর্মচারী খুঁজে পাওয়া যায়নি!' : 'Employee not found!', 'error');
       return false;
@@ -11636,7 +12313,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const today = payment.paymentDate || new Date().toISOString().split('T')[0];
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
-    const targetWallet = wallets.find(w => w.id === payment.walletId);
+    const targetWallet = walletsRef.current.find(w => w.id === payment.walletId);
 
     if (!targetWallet) {
       showToast(language === 'bn' ? 'পরিশোধের জন্য ওয়ালেট নির্বাচন করুন!' : 'Select payment wallet!', 'error');
@@ -11649,7 +12326,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const grossPay = emp.baseSalary + allowances + bonus - fineDeduction;
 
     // Previous payment vouchers for this month
-    const prevVouchers = payrollHistory.filter(
+    const prevVouchers = payrollHistoryRef.current.filter(
       p => p.employeeId === emp.id && p.payrollMonth === payment.payrollMonth
     );
     const totalPaidSoFar = prevVouchers.reduce((s, p) => s + (p.paidAmount ?? p.netPay ?? 0), 0);
@@ -11659,7 +12336,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (prevVouchers.length > 0) {
       advanceDeductForCalc = prevVouchers[0].advanceDeduction || 0;
     } else {
-      const pendingAdvance = advanceSalaries
+      const pendingAdvance = advanceSalariesRef.current
         .filter(a => a.employeeId === emp.id && !a.isDeducted)
         .reduce((s, a) => s + a.amount, 0);
       advanceDeductForCalc = pendingAdvance;
@@ -11707,24 +12384,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
 
+    const syncOverrides: Record<string, any> = {};
+    const changedKeys: string[] = ['wallets', 'payrollHistory', 'dayBookEntries'];
+
     // Deduct from wallet (never below 0)
-    setWallets(prev =>
-      prev.map(w =>
-        w.id === payment.walletId
-          ? { ...w, balance: Math.max(0, Number((w.balance - payment.amount).toFixed(2))) }
-          : w
-      )
+    const nextWallets = walletsRef.current.map(w =>
+      w.id === payment.walletId
+        ? { ...w, balance: Math.max(0, Number((w.balance - payment.amount).toFixed(2))) }
+        : w
     );
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
+    syncOverrides.wallets = nextWallets;
 
     // If first voucher and has advance deduction, mark advance as deducted
     if (prevVouchers.length === 0 && advanceDeductForCalc > 0) {
-      setAdvanceSalaries(prev =>
-        prev.map(adv =>
-          adv.employeeId === emp.id && !adv.isDeducted
-            ? { ...adv, isDeducted: true, deductedInPayrollMonth: payment.payrollMonth }
-            : adv
-        )
+      const nextAdvances = advanceSalariesRef.current.map(adv =>
+        adv.employeeId === emp.id && !adv.isDeducted
+          ? { ...adv, isDeducted: true, deductedInPayrollMonth: payment.payrollMonth }
+          : adv
       );
+      advanceSalariesRef.current = nextAdvances;
+      setAdvanceSalaries(nextAdvances);
+      syncOverrides.advanceSalaries = nextAdvances;
+      changedKeys.push('advanceSalaries');
     }
 
     const newTotalPaidSoFar = totalPaidSoFar + payment.amount;
@@ -11789,8 +12472,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: `${today} ${nowTime}`,
     };
 
-    setPayrollHistory(prev => [newEntry, ...prev]);
-    setDayBookEntries(prev => [dbEntry, ...prev]);
+    const nextPayroll = [newEntry, ...payrollHistoryRef.current];
+    payrollHistoryRef.current = nextPayroll;
+    setPayrollHistory(nextPayroll);
+    syncOverrides.payrollHistory = nextPayroll;
+
+    const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+    syncOverrides.dayBookEntries = nextDayBook;
+
+    commitAndSyncState(syncOverrides, changedKeys);
 
     showToast(
       language === 'bn'
@@ -11805,14 +12497,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const processMonthlyPayroll = (monthStr: string, walletId: string) => {
     const today = new Date().toISOString().split('T')[0];
     const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false });
-    const targetWallet = wallets.find(w => w.id === walletId) || wallets[0];
+    const targetWallet = walletsRef.current.find(w => w.id === walletId) || walletsRef.current[0];
 
     if (!targetWallet) {
       showToast(language === 'bn' ? 'ওয়ালেট পাওয়া যায়নি!' : 'Wallet not found!', 'error');
       return;
     }
 
-    const activeEmps = employees.filter(e => e.status === 'ACTIVE');
+    const activeEmps = employeesRef.current.filter(e => e.status === 'ACTIVE');
     if (activeEmps.length === 0) {
       showToast(language === 'bn' ? 'কোনো সক্রিয় কর্মচারী নেই!' : 'No active employees!', 'warning');
       return;
@@ -11834,7 +12526,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const allowances = emp.houseRentAllowance + emp.medicalAllowance + emp.conveyanceAllowance;
       const grossPay = emp.baseSalary + allowances;
 
-      const prevVouchers = payrollHistory.filter(
+      const prevVouchers = payrollHistoryRef.current.filter(
         p => p.employeeId === emp.id && p.payrollMonth === monthStr
       );
       const alreadyPaid = prevVouchers.reduce((s, p) => s + (p.paidAmount ?? p.netPay ?? 0), 0);
@@ -11843,7 +12535,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (prevVouchers.length > 0) {
         advanceDeduct = prevVouchers[0].advanceDeduction || 0;
       } else {
-        const pendingAdvance = advanceSalaries
+        const pendingAdvance = advanceSalariesRef.current
           .filter(a => a.employeeId === emp.id && !a.isDeducted)
           .reduce((s, a) => s + a.amount, 0);
         advanceDeduct = pendingAdvance;
@@ -11891,28 +12583,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     // 1. Deduct from wallet (always use targetWallet.id & never below 0)
-    setWallets(prev =>
-      prev.map(w =>
-        w.id === targetWallet.id
-          ? { ...w, balance: Math.max(0, Number((w.balance - totalDisbursement).toFixed(2))) }
-          : w
-      )
+    const nextWallets = walletsRef.current.map(w =>
+      w.id === targetWallet.id
+        ? { ...w, balance: Math.max(0, Number((w.balance - totalDisbursement).toFixed(2))) }
+        : w
     );
+    walletsRef.current = nextWallets;
+    setWallets(nextWallets);
 
     // 2. Mark pending advance salaries as deducted
-    setAdvanceSalaries(prev =>
-      prev.map(adv => {
-        const found = pendingToPay.find(p => p.emp.id === adv.employeeId && p.advanceDeduct > 0);
-        if (found && !adv.isDeducted) {
-          return {
-            ...adv,
-            isDeducted: true,
-            deductedInPayrollMonth: monthStr,
-          };
-        }
-        return adv;
-      })
-    );
+    const nextAdvances = advanceSalariesRef.current.map(adv => {
+      const found = pendingToPay.find(p => p.emp.id === adv.employeeId && p.advanceDeduct > 0);
+      if (found && !adv.isDeducted) {
+        return {
+          ...adv,
+          isDeducted: true,
+          deductedInPayrollMonth: monthStr,
+        };
+      }
+      return adv;
+    });
+    advanceSalariesRef.current = nextAdvances;
+    setAdvanceSalaries(nextAdvances);
 
     // 3. Create Payroll & DayBook entries
     const createdPayroll: PayrollEntry[] = [];
@@ -11973,8 +12665,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdDayBook.push(dbEntry);
     });
 
-    setPayrollHistory(prev => [...createdPayroll, ...prev]);
-    setDayBookEntries(prev => [...createdDayBook, ...prev]);
+    const nextPayroll = [...createdPayroll, ...payrollHistoryRef.current];
+    payrollHistoryRef.current = nextPayroll;
+    setPayrollHistory(nextPayroll);
+
+    const nextDayBook = [...createdDayBook, ...dayBookEntriesRef.current];
+    dayBookEntriesRef.current = nextDayBook;
+    setDayBookEntries(nextDayBook);
+
+    commitAndSyncState(
+      {
+        wallets: nextWallets,
+        advanceSalaries: nextAdvances,
+        payrollHistory: nextPayroll,
+        dayBookEntries: nextDayBook,
+      },
+      ['wallets', 'advanceSalaries', 'payrollHistory', 'dayBookEntries']
+    );
 
     showToast(
       language === 'bn'
@@ -11990,7 +12697,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     status: AttendanceStatus;
     note?: string;
   }) => {
-    const emp = employees.find(e => e.id === data.employeeId);
+    const emp = employeesRef.current.find(e => e.id === data.employeeId);
     if (!emp) return;
     const cleanDate = (data.date || getLocalDateString()).slice(0, 10);
     const month = cleanDate.slice(0, 7);
@@ -11998,30 +12705,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const trimmedNote = (data.note || '').trim();
     const nowStamp = `${getLocalDateString()} ${new Date().toLocaleTimeString('en-US', { hour12: false })}`;
 
-    setEmployeeAttendances(prev => {
-      const existingIndex = prev.findIndex(
-        a => a.id === attId || (a.employeeId === emp.id && a.date === cleanDate)
-      );
-      const record: EmployeeAttendance = {
-        id: attId,
-        employeeId: emp.id,
-        employeeName: emp.name,
-        employeeCode: emp.employeeCode,
-        date: cleanDate,
-        month,
-        status: data.status,
-        note: data.status === 'ABSENT' ? trimmedNote : (trimmedNote || ''),
-        updatedAt: nowStamp,
-        updatedBy: currentUser?.id || 'usr-1',
-        createdBy: existingIndex >= 0 ? (prev[existingIndex].createdBy || currentUser?.id || 'usr-1') : (currentUser?.id || 'usr-1'),
-      };
-      if (existingIndex >= 0) {
-        const next = [...prev];
-        next[existingIndex] = record;
-        return next;
-      }
-      return [record, ...prev];
-    });
+    const prevAttendances = employeeAttendancesRef.current;
+    const existingIndex = prevAttendances.findIndex(
+      a => a.id === attId || (a.employeeId === emp.id && a.date === cleanDate)
+    );
+    const record: EmployeeAttendance = {
+      id: attId,
+      employeeId: emp.id,
+      employeeName: emp.name,
+      employeeCode: emp.employeeCode,
+      date: cleanDate,
+      month,
+      status: data.status,
+      note: data.status === 'ABSENT' ? trimmedNote : (trimmedNote || ''),
+      updatedAt: nowStamp,
+      updatedBy: currentUser?.id || 'usr-1',
+      createdBy: existingIndex >= 0 ? (prevAttendances[existingIndex].createdBy || currentUser?.id || 'usr-1') : (currentUser?.id || 'usr-1'),
+    };
+    const nextAttendances =
+      existingIndex >= 0
+        ? prevAttendances.map((item, idx) => (idx === existingIndex ? record : item))
+        : [record, ...prevAttendances];
+
+    employeeAttendancesRef.current = nextAttendances;
+    setEmployeeAttendances(nextAttendances);
+    commitAndSyncState({ employeeAttendances: nextAttendances }, ['employeeAttendances']);
 
     showToast(
       language === 'bn'
@@ -12037,7 +12745,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanDate = (date || getLocalDateString()).slice(0, 10);
     const month = cleanDate.slice(0, 7);
     const nowStamp = `${getLocalDateString()} ${new Date().toLocaleTimeString('en-US', { hour12: false })}`;
-    const targetEmps = employees.filter(
+    const targetEmps = employeesRef.current.filter(
       e => e.status === 'ACTIVE' && (!employeeIds || employeeIds.length === 0 || employeeIds.includes(e.id))
     );
     if (targetEmps.length === 0) {
@@ -12045,32 +12753,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    setEmployeeAttendances(prev => {
-      const next = [...prev];
-      targetEmps.forEach(emp => {
-        const attId = `att-${emp.id}-${cleanDate}`;
-        const idx = next.findIndex(a => a.id === attId || (a.employeeId === emp.id && a.date === cleanDate));
-        const record: EmployeeAttendance = {
-          id: attId,
-          employeeId: emp.id,
-          employeeName: emp.name,
-          employeeCode: emp.employeeCode,
-          date: cleanDate,
-          month,
-          status,
-          note: status === 'ABSENT' ? (note || '').trim() : '',
-          updatedAt: nowStamp,
-          updatedBy: currentUser?.id || 'usr-1',
-          createdBy: idx >= 0 ? (next[idx].createdBy || currentUser?.id || 'usr-1') : (currentUser?.id || 'usr-1'),
-        };
-        if (idx >= 0) {
-          next[idx] = record;
-        } else {
-          next.unshift(record);
-        }
-      });
-      return next;
+    const nextAttendances = [...employeeAttendancesRef.current];
+    targetEmps.forEach(emp => {
+      const attId = `att-${emp.id}-${cleanDate}`;
+      const idx = nextAttendances.findIndex(a => a.id === attId || (a.employeeId === emp.id && a.date === cleanDate));
+      const record: EmployeeAttendance = {
+        id: attId,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        employeeCode: emp.employeeCode,
+        date: cleanDate,
+        month,
+        status,
+        note: status === 'ABSENT' ? (note || '').trim() : '',
+        updatedAt: nowStamp,
+        updatedBy: currentUser?.id || 'usr-1',
+        createdBy: idx >= 0 ? (nextAttendances[idx].createdBy || currentUser?.id || 'usr-1') : (currentUser?.id || 'usr-1'),
+      };
+      if (idx >= 0) {
+        nextAttendances[idx] = record;
+      } else {
+        nextAttendances.unshift(record);
+      }
     });
+
+    employeeAttendancesRef.current = nextAttendances;
+    setEmployeeAttendances(nextAttendances);
+    commitAndSyncState({ employeeAttendances: nextAttendances }, ['employeeAttendances']);
 
     showToast(
       language === 'bn'
@@ -12081,8 +12790,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteEmployeeAttendance = (id: string) => {
-    setEmployeeAttendances(prev => prev.filter(a => a.id !== id));
+    const nextAttendances = employeeAttendancesRef.current.filter(a => a.id !== id);
+    employeeAttendancesRef.current = nextAttendances;
+    setEmployeeAttendances(nextAttendances);
     recordDeletedTombstones('employeeAttendances', [id]);
+    commitAndSyncState(
+      { employeeAttendances: nextAttendances, deletedEntityIds: deletedEntityIdsRef.current },
+      ['employeeAttendances', 'deletedEntityIds']
+    );
     showToast(language === 'bn' ? 'উপস্থিতির রেকর্ড মুছে ফেলা হয়েছে।' : 'Attendance record deleted.', 'info');
   };
 
@@ -12094,31 +12809,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...userData,
       id: `usr-${Date.now()}`,
     };
-    setUsers(prev => [...prev, newUser]);
+    const nextUsers = [...usersRef.current, newUser];
+    usersRef.current = nextUsers;
+    setUsers(nextUsers);
+    commitAndSyncState({ users: nextUsers }, ['users']);
     showToast(language === 'bn' ? 'ব্যবহারকারী তৈরি করা হয়েছে।' : 'User created.');
   };
 
   const updateUser = (id: string, updates: Partial<UserAccount>) => {
-    setUsers(prev => prev.map(u => (u.id === id ? { ...u, ...updates } : u)));
+    const nextUsers = usersRef.current.map(u => (u.id === id ? { ...u, ...updates } : u));
+    usersRef.current = nextUsers;
+    setUsers(nextUsers);
     if (currentUser.id === id) {
-      setCurrentUser(prev => ({ ...prev, ...updates }));
+      const updatedCurrentUser = { ...currentUserRef.current, ...updates };
+      currentUserRef.current = updatedCurrentUser;
+      setCurrentUser(updatedCurrentUser);
     }
+    commitAndSyncState({ users: nextUsers }, ['users']);
     showToast(language === 'bn' ? 'ব্যবহারকারীর তথ্য আপডেট হয়েছে।' : 'User updated.');
   };
 
   const deleteUser = (id: string) => {
-    if (users.length <= 1) {
+    if (usersRef.current.length <= 1) {
       showToast(language === 'bn' ? 'কমপক্ষে একটি ইউজার থাকা আবশ্যক।' : 'At least one user is required.', 'error');
       return;
     }
 
-    const userToDelete = users.find(u => u.id === id);
+    const userToDelete = usersRef.current.find(u => u.id === id);
     if (!userToDelete) return;
 
-    const hasSales = saleInvoices?.some(inv => inv.cashierId === id || inv.createdBy === id);
-    const hasPurchases = purchaseInvoices?.some(inv => inv.createdBy === id);
-    const hasQuotations = quotations?.some(q => q.createdBy === id);
-    const hasExpenses = expenseVouchers?.some(v => v.createdBy === id);
+    const hasSales = saleInvoicesRef.current?.some(inv => inv.cashierId === id || inv.createdBy === id);
+    const hasPurchases = purchaseInvoicesRef.current?.some(inv => inv.createdBy === id);
+    const hasQuotations = quotationsRef.current?.some(q => q.createdBy === id);
+    const hasExpenses = expenseVouchersRef.current?.some(v => v.createdBy === id);
 
     if (hasSales || hasPurchases || hasQuotations || hasExpenses) {
       showToast(
@@ -12130,7 +12853,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    setUsers(prev => prev.filter(u => u.id !== id));
+    const nextUsers = usersRef.current.filter(u => u.id !== id);
+    usersRef.current = nextUsers;
+    setUsers(nextUsers);
     recordDeletedTombstones('users', [id]);
     if (isAdminUser()) {
       const { password: _redactedPassword, ...safeUserSnapshot } = userToDelete as any;
@@ -12144,6 +12869,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           snapshot: safeUserSnapshot,
         },
       ]);
+      commitAndSyncState(
+        { users: nextUsers, deletedEntityIds: deletedEntityIdsRef.current },
+        ['users', 'deletedEntityIds']
+      );
       showToast(
         language === 'bn'
           ? 'ব্যবহারকারী সফটওয়্যার থেকে মুছে আলাদা SQL ফাইলে (admin_deleted_records.sql) সেভ করা হয়েছে।'
@@ -12152,6 +12881,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return;
     }
+    commitAndSyncState(
+      { users: nextUsers, deletedEntityIds: deletedEntityIdsRef.current },
+      ['users', 'deletedEntityIds']
+    );
     showToast(language === 'bn' ? 'ব্যবহারকারী মুছে ফেলা হয়েছে।' : 'User deleted.', 'success');
   };
 
@@ -12160,40 +12893,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastPushTimeRef.current = updatedEpoch;
     lastServerUpdatedEpochRef.current = updatedEpoch;
 
-    setCompanySettings(prev => {
-      const updated = { ...prev, ...updates };
+    const updated = { ...companySettingsRef.current, ...updates };
+    companySettingsRef.current = updated;
+    setCompanySettings(updated);
 
-      // 1. Immediately persist to dedicated standalone 'companySettings' key
-      try {
-        localStorage.setItem('companySettings', JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Failed to save to companySettings in localStorage', e);
-      }
+    try {
+      localStorage.setItem('companySettings', JSON.stringify(updated));
+    } catch (e) {
+      console.warn('Failed to save to companySettings in localStorage', e);
+    }
 
-      // 2. Immediately persist to monolithic master storage object
-      try {
-        const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-        const parsed = saved ? JSON.parse(saved) : {};
-        parsed.companySettings = updated;
-        parsed.lastUpdatedEpoch = updatedEpoch;
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
-        localStorage.setItem('DOKANPRO_LAST_LOCAL_UPDATE_EPOCH', String(updatedEpoch));
-      } catch (e) {
-        console.warn('Failed to update LOCAL_STORAGE_KEY with companySettings', e);
-      }
+    try {
+      localStorage.setItem('DOKANPRO_LAST_LOCAL_UPDATE_EPOCH', String(updatedEpoch));
+    } catch {}
 
-      return updated;
-    });
+    commitAndSyncState({ companySettings: updated }, ['companySettings']);
 
     showToast(language === 'bn' ? 'কোম্পানি সেটিংস সফলভাবে সংরক্ষিত হয়েছে।' : 'Company settings saved successfully.', 'success');
-
-    // 3. Immediately trigger background server push so server snapshot also receives updated companySettings
-    setTimeout(() => {
-      const activeUrl = getActiveApiEndpoint();
-      if (activeUrl) {
-        triggerServerPush(activeUrl, true);
-      }
-    }, 100);
   };
 
   const cleanZeroWallets: Wallet[] = [
@@ -12412,6 +13128,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lastPushTimeRef.current = Date.now();
     hasUnsyncedChangesRef.current = true;
     let restoredOk = false;
+    const changedKeys = new Set<string>(['deletedEntityIds', 'activityLogs']);
 
     const eType = String(record.entityType || '').toUpperCase();
 
@@ -12421,7 +13138,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const inv: SaleInvoice | undefined =
           eType === 'ARCHIVED_SALE_INVOICE' ? (snap.invoiceSnapshot || snap) : snap;
         if (inv && inv.id) {
-          if (saleInvoices.some(s => s.id === inv.id)) {
+          if (saleInvoicesRef.current.some(s => s.id === inv.id)) {
             restoredOk = true;
           } else {
             const linkedRets: SaleReturn[] = Array.isArray(snap.linkedSaleReturns) ? snap.linkedSaleReturns : [];
@@ -12429,17 +13146,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ? snap.linkedInstallmentSchemes
               : [];
             restoredOk = applyRestoredSaleInvoice(inv, linkedRets, linkedSchs);
+            if (restoredOk) {
+              ['saleInvoices', 'products', 'parties', 'wallets', 'dayBookEntries', 'saleReturns', 'installmentSchemes'].forEach(k =>
+                changedKeys.add(k)
+              );
+            }
           }
           // Ensure it is not left orphaned in deletedSaleInvoices either
-          if (snap.id && deletedSaleInvoices.some(d => d.id === snap.id)) {
+          if (snap.id && deletedSaleInvoicesRef.current.some(d => d.id === snap.id)) {
             recordDeletedTombstones('deletedSaleInvoices', [snap.id]);
-            setDeletedSaleInvoices(prev => {
-              const next = prev.filter(d => d.id !== snap.id);
-              try {
-                localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(next));
-              } catch {}
-              return next;
-            });
+            const nextDeletedSales = deletedSaleInvoicesRef.current.filter(d => d.id !== snap.id);
+            deletedSaleInvoicesRef.current = nextDeletedSales;
+            setDeletedSaleInvoices(nextDeletedSales);
+            changedKeys.add('deletedSaleInvoices');
+            try {
+              localStorage.setItem('DOKANPRO_DELETED_INVOICES_ARCHIVE', JSON.stringify(nextDeletedSales));
+            } catch {}
           }
         }
         break;
@@ -12450,23 +13172,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const pur: PurchaseInvoice | undefined =
           eType === 'ARCHIVED_PURCHASE_INVOICE' ? (snap.invoiceSnapshot || snap) : snap;
         if (pur && pur.id) {
-          if (purchaseInvoices.some(p => p.id === pur.id)) {
+          if (purchaseInvoicesRef.current.some(p => p.id === pur.id)) {
             restoredOk = true;
           } else {
             const linkedRets: PurchaseReturn[] = Array.isArray(snap.linkedPurchaseReturns)
               ? snap.linkedPurchaseReturns
               : [];
             restoredOk = applyRestoredPurchaseInvoice(pur, linkedRets);
+            if (restoredOk) {
+              ['purchaseInvoices', 'products', 'parties', 'wallets', 'dayBookEntries', 'purchaseReturns'].forEach(k =>
+                changedKeys.add(k)
+              );
+            }
           }
-          if (snap.id && deletedPurchaseInvoices.some(d => d.id === snap.id)) {
+          if (snap.id && deletedPurchaseInvoicesRef.current.some(d => d.id === snap.id)) {
             recordDeletedTombstones('deletedPurchaseInvoices', [snap.id]);
-            setDeletedPurchaseInvoices(prev => {
-              const next = prev.filter(d => d.id !== snap.id);
-              try {
-                localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(next));
-              } catch {}
-              return next;
-            });
+            const nextDeletedPurchases = deletedPurchaseInvoicesRef.current.filter(d => d.id !== snap.id);
+            deletedPurchaseInvoicesRef.current = nextDeletedPurchases;
+            setDeletedPurchaseInvoices(nextDeletedPurchases);
+            changedKeys.add('deletedPurchaseInvoices');
+            try {
+              localStorage.setItem('DOKANPRO_DELETED_PURCHASES_ARCHIVE', JSON.stringify(nextDeletedPurchases));
+            } catch {}
           }
         }
         break;
@@ -12475,15 +13202,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'PRODUCT': {
         if (snap.id) {
           removeDeletedTombstones('products', [snap.id]);
-          setDeletedProductIds(prev => prev.filter(id => id !== snap.id));
-          setProducts(prev => {
-            if (prev.some(p => p.id === snap.id)) return prev;
-            const next = [snap as Product, ...prev];
+          const nextDeletedProductIds = deletedProductIdsRef.current.filter(id => id !== snap.id);
+          deletedProductIdsRef.current = nextDeletedProductIds;
+          setDeletedProductIds(nextDeletedProductIds);
+          if (!productsRef.current.some(p => p.id === snap.id)) {
+            const nextProducts = [snap as Product, ...productsRef.current];
+            productsRef.current = nextProducts;
+            setProducts(nextProducts);
             try {
-              localStorage.setItem('DOKANPRO_PRODUCTS_BACKUP', JSON.stringify(next));
+              localStorage.setItem('DOKANPRO_PRODUCTS_BACKUP', JSON.stringify(nextProducts));
             } catch {}
-            return next;
-          });
+          }
+          changedKeys.add('products');
+          changedKeys.add('deletedProductIds');
           restoredOk = true;
         }
         break;
@@ -12491,16 +13222,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       case 'PRODUCT_BATCH': {
         if (snap.batch && snap.productId) {
-          setProducts(prev =>
-            prev.map(p => {
-              if (p.id !== snap.productId) return p;
-              const existingBatches = p.batches ? [...p.batches] : [];
-              if (existingBatches.some(b => b.id === snap.batch.id)) return p;
-              const updatedBatches = [...existingBatches, snap.batch];
-              const totalStock = updatedBatches.reduce((s, b) => s + Number(b.stock || 0), 0);
-              return { ...p, batches: updatedBatches, stock: Number(totalStock.toFixed(4)) };
-            })
-          );
+          const nextProducts = productsRef.current.map(p => {
+            if (p.id !== snap.productId) return p;
+            const existingBatches = p.batches ? [...p.batches] : [];
+            if (existingBatches.some(b => b.id === snap.batch.id)) return p;
+            const updatedBatches = [...existingBatches, snap.batch];
+            const totalStock = updatedBatches.reduce((s, b) => s + Number(b.stock || 0), 0);
+            return { ...p, batches: updatedBatches, stock: Number(totalStock.toFixed(4)) };
+          });
+          productsRef.current = nextProducts;
+          setProducts(nextProducts);
+          changedKeys.add('products');
           restoredOk = true;
         }
         break;
@@ -12509,7 +13241,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'CATEGORY': {
         if (snap.id) {
           removeDeletedTombstones('categories', [snap.id]);
-          setCategories(prev => (prev.some(c => c.id === snap.id) ? prev : [snap as Category, ...prev]));
+          if (!categoriesRef.current.some(c => c.id === snap.id)) {
+            const nextCategories = [snap as Category, ...categoriesRef.current];
+            categoriesRef.current = nextCategories;
+            setCategories(nextCategories);
+          }
+          changedKeys.add('categories');
           restoredOk = true;
         }
         break;
@@ -12519,7 +13256,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'SUPPLIER': {
         if (snap.id) {
           removeDeletedTombstones('parties', [snap.id]);
-          setParties(prev => (prev.some(p => p.id === snap.id) ? prev : [snap as Party, ...prev]));
+          if (!partiesRef.current.some(p => p.id === snap.id)) {
+            const nextParties = [snap as Party, ...partiesRef.current];
+            partiesRef.current = nextParties;
+            setParties(nextParties);
+          }
+          changedKeys.add('parties');
           restoredOk = true;
         }
         break;
@@ -12528,7 +13270,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'SALE_RETURN': {
         if (snap.id) {
           removeDeletedTombstones('saleReturns', [snap.id, snap.returnNumber]);
-          setSaleReturns(prev => (prev.some(r => r.id === snap.id) ? prev : [snap as SaleReturn, ...prev]));
+          if (!saleReturnsRef.current.some(r => r.id === snap.id)) {
+            const nextSaleReturns = [snap as SaleReturn, ...saleReturnsRef.current];
+            saleReturnsRef.current = nextSaleReturns;
+            setSaleReturns(nextSaleReturns);
+          }
+          changedKeys.add('saleReturns');
           restoredOk = true;
         }
         break;
@@ -12537,7 +13284,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'PURCHASE_RETURN': {
         if (snap.id) {
           removeDeletedTombstones('purchaseReturns', [snap.id, snap.returnNumber]);
-          setPurchaseReturns(prev => (prev.some(r => r.id === snap.id) ? prev : [snap as PurchaseReturn, ...prev]));
+          if (!purchaseReturnsRef.current.some(r => r.id === snap.id)) {
+            const nextPurchaseReturns = [snap as PurchaseReturn, ...purchaseReturnsRef.current];
+            purchaseReturnsRef.current = nextPurchaseReturns;
+            setPurchaseReturns(nextPurchaseReturns);
+          }
+          changedKeys.add('purchaseReturns');
           restoredOk = true;
         }
         break;
@@ -12546,16 +13298,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'EXPENSE_VOUCHER': {
         if (snap.id) {
           const exp = snap as ExpenseVoucher;
-          const already = expenseVouchers.some(e => e.id === exp.id);
+          const already = expenseVouchersRef.current.some(e => e.id === exp.id);
           if (!already) {
             removeDeletedTombstones('expenseVouchers', [exp.id]);
             removeDeletedTombstones('dayBookEntries', [`db-exp-${exp.id}`]);
-            setExpenseVouchers(prev => [exp, ...prev]);
+            const nextVouchers = [exp, ...expenseVouchersRef.current];
+            expenseVouchersRef.current = nextVouchers;
+            setExpenseVouchers(nextVouchers);
+            changedKeys.add('expenseVouchers');
             if (Number(exp.amount || 0) > 0 && exp.walletId) {
-              setWallets(prev => deductAmountFromWallets(prev, exp.amount, exp.walletId, exp.walletName));
+              const nextWallets = deductAmountFromWallets(walletsRef.current, exp.amount, exp.walletId, exp.walletName);
+              walletsRef.current = nextWallets;
+              setWallets(nextWallets);
+              changedKeys.add('wallets');
             }
-            setDayBookEntries(prev => {
-              if (prev.some(d => d.referenceId === exp.id || d.voucherNo === exp.voucherNo)) return prev;
+            if (!dayBookEntriesRef.current.some(d => d.referenceId === exp.id || d.voucherNo === exp.voucherNo)) {
               const dbEntry: DayBookEntry = {
                 id: `db-exp-${exp.id}`,
                 voucherNo: exp.voucherNo,
@@ -12571,8 +13328,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 createdBy: currentUser?.id || 'usr-1',
                 createdAt: exp.createdAt || `${exp.date} 12:00:00`,
               };
-              return [dbEntry, ...prev];
-            });
+              const nextDayBook = [dbEntry, ...dayBookEntriesRef.current];
+              dayBookEntriesRef.current = nextDayBook;
+              setDayBookEntries(nextDayBook);
+              changedKeys.add('dayBookEntries');
+            }
           }
           restoredOk = true;
         }
@@ -12582,7 +13342,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'EXPENSE_CATEGORY': {
         if (snap.id) {
           removeDeletedTombstones('expenseCategories', [snap.id]);
-          setExpenseCategories(prev => (prev.some(c => c.id === snap.id) ? prev : [snap as ExpenseCategory, ...prev]));
+          if (!expenseCategoriesRef.current.some(c => c.id === snap.id)) {
+            const nextExpCats = [snap as ExpenseCategory, ...expenseCategoriesRef.current];
+            expenseCategoriesRef.current = nextExpCats;
+            setExpenseCategories(nextExpCats);
+          }
+          changedKeys.add('expenseCategories');
           restoredOk = true;
         }
         break;
@@ -12591,7 +13356,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'WALLET': {
         if (snap.id) {
           removeDeletedTombstones('wallets', [snap.id]);
-          setWallets(prev => (prev.some(w => w.id === snap.id) ? prev : [...prev, snap as Wallet]));
+          if (!walletsRef.current.some(w => w.id === snap.id)) {
+            const nextWallets = [...walletsRef.current, snap as Wallet];
+            walletsRef.current = nextWallets;
+            setWallets(nextWallets);
+          }
+          changedKeys.add('wallets');
           restoredOk = true;
         }
         break;
@@ -12600,7 +13370,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'CASH_ADJUSTMENT': {
         if (snap.id) {
           removeDeletedTombstones('cashAdjustments', [snap.id]);
-          setCashAdjustments(prev => (prev.some(a => a.id === snap.id) ? prev : [snap as CashAdjustment, ...prev]));
+          if (!cashAdjustmentsRef.current.some(a => a.id === snap.id)) {
+            const nextCashAdj = [snap as CashAdjustment, ...cashAdjustmentsRef.current];
+            cashAdjustmentsRef.current = nextCashAdj;
+            setCashAdjustments(nextCashAdj);
+          }
+          changedKeys.add('cashAdjustments');
           restoredOk = true;
         }
         break;
@@ -12609,7 +13384,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'INSTALLMENT_SCHEME': {
         if (snap.id) {
           removeDeletedTombstones('installmentSchemes', [snap.id]);
-          setInstallmentSchemes(prev => (prev.some(s => s.id === snap.id) ? prev : [snap as InstallmentScheme, ...prev]));
+          if (!installmentSchemesRef.current.some(s => s.id === snap.id)) {
+            const nextSchemes = [snap as InstallmentScheme, ...installmentSchemesRef.current];
+            installmentSchemesRef.current = nextSchemes;
+            setInstallmentSchemes(nextSchemes);
+          }
+          changedKeys.add('installmentSchemes');
           restoredOk = true;
         }
         break;
@@ -12618,7 +13398,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'EMPLOYEE': {
         if (snap.id) {
           removeDeletedTombstones('employees', [snap.id]);
-          setEmployees(prev => (prev.some(e => e.id === snap.id) ? prev : [snap as Employee, ...prev]));
+          if (!employeesRef.current.some(e => e.id === snap.id)) {
+            const nextEmployees = [snap as Employee, ...employeesRef.current];
+            employeesRef.current = nextEmployees;
+            setEmployees(nextEmployees);
+          }
+          changedKeys.add('employees');
           restoredOk = true;
         }
         break;
@@ -12627,7 +13412,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'USER_ACCOUNT': {
         if (snap.id) {
           removeDeletedTombstones('users', [snap.id]);
-          setUsers(prev => (prev.some(u => u.id === snap.id) ? prev : [...prev, snap as UserAccount]));
+          if (!usersRef.current.some(u => u.id === snap.id)) {
+            const nextUsers = [...usersRef.current, snap as UserAccount];
+            usersRef.current = nextUsers;
+            setUsers(nextUsers);
+          }
+          changedKeys.add('users');
           restoredOk = true;
         }
         break;
@@ -12636,7 +13426,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'QUOTATION': {
         if (snap.id) {
           removeDeletedTombstones('quotations', [snap.id]);
-          setQuotations(prev => (prev.some(q => q.id === snap.id) ? prev : [snap as Quotation, ...prev]));
+          if (!quotationsRef.current.some(q => q.id === snap.id)) {
+            const nextQuotations = [snap as Quotation, ...quotationsRef.current];
+            quotationsRef.current = nextQuotations;
+            setQuotations(nextQuotations);
+          }
+          changedKeys.add('quotations');
           restoredOk = true;
         }
         break;
@@ -12645,7 +13440,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'PURCHASE_ORDER': {
         if (snap.id) {
           removeDeletedTombstones('purchaseOrders', [snap.id]);
-          setPurchaseOrders(prev => (prev.some(po => po.id === snap.id) ? prev : [snap as PurchaseOrder, ...prev]));
+          if (!purchaseOrdersRef.current.some(po => po.id === snap.id)) {
+            const nextPOs = [snap as PurchaseOrder, ...purchaseOrdersRef.current];
+            purchaseOrdersRef.current = nextPOs;
+            setPurchaseOrders(nextPOs);
+          }
+          changedKeys.add('purchaseOrders');
           restoredOk = true;
         }
         break;
@@ -12654,7 +13454,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'SALES_ORDER': {
         if (snap.id) {
           removeDeletedTombstones('salesOrders', [snap.id]);
-          setSalesOrders(prev => (prev.some(so => so.id === snap.id) ? prev : [snap as SalesOrder, ...prev]));
+          if (!salesOrdersRef.current.some(so => so.id === snap.id)) {
+            const nextSOs = [snap as SalesOrder, ...salesOrdersRef.current];
+            salesOrdersRef.current = nextSOs;
+            setSalesOrders(nextSOs);
+          }
+          changedKeys.add('salesOrders');
           restoredOk = true;
         }
         break;
@@ -12663,7 +13468,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'WARRANTY_POLICY': {
         if (snap.id) {
           removeDeletedTombstones('warrantyPolicies', [snap.id]);
-          setWarrantyPolicies(prev => (prev.some(wp => wp.id === snap.id) ? prev : [snap as WarrantyPolicy, ...prev]));
+          if (!warrantyPoliciesRef.current.some(wp => wp.id === snap.id)) {
+            const nextPolicies = [snap as WarrantyPolicy, ...warrantyPoliciesRef.current];
+            warrantyPoliciesRef.current = nextPolicies;
+            setWarrantyPolicies(nextPolicies);
+          }
+          changedKeys.add('warrantyPolicies');
           restoredOk = true;
         }
         break;
@@ -12672,7 +13482,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'WARRANTY_RECORD': {
         if (snap.id) {
           removeDeletedTombstones('warrantyRecords', [snap.id]);
-          setWarrantyRecords(prev => (prev.some(wr => wr.id === snap.id) ? prev : [snap as WarrantyRecord, ...prev]));
+          if (!warrantyRecordsRef.current.some(wr => wr.id === snap.id)) {
+            const nextRecords = [snap as WarrantyRecord, ...warrantyRecordsRef.current];
+            warrantyRecordsRef.current = nextRecords;
+            setWarrantyRecords(nextRecords);
+          }
+          changedKeys.add('warrantyRecords');
           restoredOk = true;
         }
         break;
@@ -12681,7 +13496,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'WARRANTY_CLAIM': {
         if (snap.id) {
           removeDeletedTombstones('warrantyClaims', [snap.id]);
-          setWarrantyClaims(prev => (prev.some(wc => wc.id === snap.id) ? prev : [snap as WarrantyClaim, ...prev]));
+          if (!warrantyClaimsRef.current.some(wc => wc.id === snap.id)) {
+            const nextClaims = [snap as WarrantyClaim, ...warrantyClaimsRef.current];
+            warrantyClaimsRef.current = nextClaims;
+            setWarrantyClaims(nextClaims);
+          }
+          changedKeys.add('warrantyClaims');
           restoredOk = true;
         }
         break;
@@ -12690,7 +13510,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'EXPIRED_RETURN_LOG': {
         if (snap.id) {
           removeDeletedTombstones('expiredReturnLogs', [snap.id]);
-          setExpiredReturnLogs(prev => (prev.some(er => er.id === snap.id) ? prev : [snap as ExpiredReturnLog, ...prev]));
+          if (!expiredReturnLogsRef.current.some(er => er.id === snap.id)) {
+            const nextLogs = [snap as ExpiredReturnLog, ...expiredReturnLogsRef.current];
+            expiredReturnLogsRef.current = nextLogs;
+            setExpiredReturnLogs(nextLogs);
+          }
+          changedKeys.add('expiredReturnLogs');
           restoredOk = true;
         }
         break;
@@ -12699,7 +13524,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'SMS_LOG': {
         if (snap.id) {
           removeDeletedTombstones('smsLogs', [snap.id]);
-          setSmsLogs(prev => (prev.some(sl => sl.id === snap.id) ? prev : [snap as SmsLog, ...prev]));
+          if (!smsLogsRef.current.some(sl => sl.id === snap.id)) {
+            const nextSmsLogs = [snap as SmsLog, ...smsLogsRef.current];
+            smsLogsRef.current = nextSmsLogs;
+            setSmsLogs(nextSmsLogs);
+          }
+          changedKeys.add('smsLogs');
           restoredOk = true;
         }
         break;
@@ -12722,6 +13552,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetId: record.recordId,
         targetName: record.title,
       });
+
+      commitAndSyncState(undefined, Array.from(changedKeys));
 
       if (!options?.silent) {
         showToast(
@@ -12784,6 +13616,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     return restoredCount;
+  };
+
+  const handleSetDiseaseMaster: React.Dispatch<React.SetStateAction<DiseaseMasterEntry[]>> = valueOrUpdater => {
+    const prev = diseaseMasterRef.current;
+    const next = typeof valueOrUpdater === 'function' ? valueOrUpdater(prev) : valueOrUpdater;
+    diseaseMasterRef.current = next;
+    setDiseaseMaster(next);
+    try {
+      localStorage.setItem('dokanpro_disease_master', JSON.stringify(next));
+    } catch {}
+    commitAndSyncState({ diseaseMaster: next }, ['diseaseMaster']);
+  };
+
+  const handleSetDiseaseCategories: React.Dispatch<React.SetStateAction<DiseaseCategoryItem[]>> = valueOrUpdater => {
+    const prev = diseaseCategoriesRef.current;
+    const next = typeof valueOrUpdater === 'function' ? valueOrUpdater(prev) : valueOrUpdater;
+    diseaseCategoriesRef.current = next;
+    setDiseaseCategories(next);
+    try {
+      localStorage.setItem('dokanpro_disease_categories', JSON.stringify(next));
+    } catch {}
+    commitAndSyncState({ diseaseCategories: next }, ['diseaseCategories']);
   };
 
   return (
@@ -12854,9 +13708,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteSmsLog,
         clearSmsLogs,
         diseaseMaster,
-        setDiseaseMaster,
+        setDiseaseMaster: handleSetDiseaseMaster,
         diseaseCategories,
-        setDiseaseCategories,
+        setDiseaseCategories: handleSetDiseaseCategories,
         printableDoc,
         openPrintModal,
         closePrintModal,
