@@ -372,6 +372,18 @@ interface AppContextType {
   // Actions - Products & Categories
   addProduct: (product: Omit<Product, 'id' | 'createdAt'>) => Product;
   updateProduct: (id: string, updates: Partial<Product>) => void;
+  updateProductsBulk: (
+    ids: string[],
+    updates: {
+      categoryId?: string;
+      categoryName?: string;
+      manufacturer?: string;
+      rackLocation?: string;
+      updateCategory?: boolean;
+      updateManufacturer?: boolean;
+      updateRackLocation?: boolean;
+    }
+  ) => number;
   deleteProduct: (id: string, force?: boolean) => void;
   deleteProductsBulk: (ids: string[]) => void;
   deleteAllProducts: () => void;
@@ -379,7 +391,7 @@ interface AppContextType {
   updateProductBatches: (productId: string, batches: ProductBatch[]) => void;
   addProductBatch: (productId: string, batch: Omit<ProductBatch, 'id'>) => void;
   deleteProductBatch: (productId: string, batchId: string) => void;
-  addCategory: (category: Omit<Category, 'id'>) => void;
+  addCategory: (category: Omit<Category, 'id'>) => Category;
   updateCategory: (id: string, updates: Partial<Category>) => void;
   deleteCategory: (id: string) => void;
   bulkImportProducts: (newProducts: Omit<Product, 'id' | 'createdAt'>[]) => number;
@@ -5083,6 +5095,117 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(language === 'bn' ? 'পণ্যের তথ্য আপডেট করা হয়েছে।' : 'Product updated successfully.');
   };
 
+  const updateProductsBulk = (
+    ids: string[],
+    updates: {
+      categoryId?: string;
+      categoryName?: string;
+      manufacturer?: string;
+      rackLocation?: string;
+      updateCategory?: boolean;
+      updateManufacturer?: boolean;
+      updateRackLocation?: boolean;
+    }
+  ): number => {
+    const cleanIds = Array.from(new Set((ids || []).filter(Boolean)));
+    if (cleanIds.length === 0) return 0;
+
+    const idSet = new Set(cleanIds);
+    const hasCategoryUpdate = Boolean(
+      updates.updateCategory || updates.categoryId !== undefined || updates.categoryName !== undefined
+    );
+    const hasManufacturerUpdate = Boolean(
+      updates.updateManufacturer || updates.manufacturer !== undefined
+    );
+    const hasRackUpdate = Boolean(
+      updates.updateRackLocation || updates.rackLocation !== undefined
+    );
+
+    if (!hasCategoryUpdate && !hasManufacturerUpdate && !hasRackUpdate) return 0;
+
+    let resolvedCategoryId = updates.categoryId;
+    let resolvedCat = resolvedCategoryId
+      ? categoriesRef.current.find(c => c.id === resolvedCategoryId)
+      : undefined;
+
+    if (!resolvedCat && updates.categoryName && updates.categoryName.trim()) {
+      const targetNameLower = updates.categoryName.trim().toLowerCase();
+      resolvedCat = categoriesRef.current.find(
+        c => (c.name || '').trim().toLowerCase() === targetNameLower
+      );
+      if (resolvedCat) {
+        resolvedCategoryId = resolvedCat.id;
+      }
+    }
+
+    const resolvedCatName = resolvedCat?.name || updates.categoryName?.trim() || undefined;
+
+    let updatedCount = 0;
+    const nextProducts = productsRef.current.map(p => {
+      if (!idSet.has(p.id)) return p;
+      updatedCount += 1;
+      const nextProd: Product = { ...p };
+      if (hasCategoryUpdate) {
+        if (resolvedCategoryId) {
+          nextProd.categoryId = resolvedCategoryId;
+        }
+        if (resolvedCatName) {
+          nextProd.categoryName = resolvedCatName;
+        }
+      }
+      if (hasManufacturerUpdate) {
+        const cleanMan = (updates.manufacturer ?? '').trim();
+        nextProd.manufacturer = cleanMan || undefined;
+      }
+      if (hasRackUpdate) {
+        const cleanRack = (updates.rackLocation ?? '').trim();
+        nextProd.rackLocation = cleanRack || undefined;
+      }
+      return nextProd;
+    });
+
+    if (updatedCount === 0) return 0;
+
+    let nextSettings: CompanySettings | null = null;
+    if (hasManufacturerUpdate && updates.manufacturer && updates.manufacturer.trim()) {
+      const cleanMan = updates.manufacturer.trim();
+      const existingMans = companySettingsRef.current.productManufacturers || [];
+      if (!existingMans.some(m => m.trim().toLowerCase() === cleanMan.toLowerCase())) {
+        nextSettings = {
+          ...companySettingsRef.current,
+          productManufacturers: [...existingMans, cleanMan],
+        };
+        companySettingsRef.current = nextSettings;
+        setCompanySettings(nextSettings);
+        try {
+          localStorage.setItem('companySettings', JSON.stringify(nextSettings));
+        } catch {}
+      }
+    }
+
+    setProducts(nextProducts);
+    commitAndSyncState(
+      {
+        products: nextProducts,
+        ...(nextSettings ? { companySettings: nextSettings } : {}),
+      },
+      nextSettings ? ['products', 'companySettings'] : ['products']
+    );
+
+    const changedLabels: string[] = [];
+    if (hasCategoryUpdate) changedLabels.push('Category');
+    if (hasManufacturerUpdate) changedLabels.push('Brand / Company');
+    if (hasRackUpdate) changedLabels.push('Rack');
+
+    showToast(
+      language === 'bn'
+        ? `${updatedCount}টি পণ্যের ${changedLabels.join(', ')} সফলভাবে পরিবর্তন এবং SQL-এ সেভ করা হয়েছে।`
+        : `Updated ${changedLabels.join(', ')} for ${updatedCount} product(s).`,
+      'success'
+    );
+    return updatedCount;
+  };
+
   const deleteProduct = (id: string, _force = true) => {
     const prod = productsRef.current.find(p => p.id === id);
     if (!prod) return;
@@ -5409,7 +5532,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(language === 'bn' ? 'ব্যাচ মুছে ফেলা হয়েছে।' : 'Batch removed successfully.', 'info');
   };
 
-  const addCategory = (categoryData: Omit<Category, 'id'>) => {
+  const addCategory = (categoryData: Omit<Category, 'id'>): Category => {
     const newCategory: Category = {
       ...categoryData,
       id: `cat-${Date.now()}`,
@@ -5419,6 +5542,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCategories(nextCats);
     commitAndSyncState({ categories: nextCats }, ['categories']);
     showToast(language === 'bn' ? 'ক্যাটাগরি তৈরি করা হয়েছে।' : 'Category created.');
+    return newCategory;
   };
 
   const updateCategory = (id: string, updates: Partial<Category>) => {
@@ -13762,6 +13886,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         addProduct,
         updateProduct,
+        updateProductsBulk,
         deleteProduct,
         deleteProductsBulk,
         deleteAllProducts,

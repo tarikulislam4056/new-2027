@@ -66,6 +66,8 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
     deleteProduct,
     deleteProductsBulk,
     updateProduct,
+    updateProductsBulk,
+    addCategory,
     deleteAllProducts,
     expiredReturnLogs,
     deleteExpiredReturnLog,
@@ -126,6 +128,19 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
     | { type: 'all' }
     | null
   >(null);
+
+  // Bulk / Quick Edit Category, Brand / Company, Rack Modal State
+  const [bulkMetaModalOpen, setBulkMetaModalOpen] = useState<boolean>(false);
+  const [bulkMetaTargets, setBulkMetaTargets] = useState<Product[]>([]);
+  const [applyCategoryChange, setApplyCategoryChange] = useState<boolean>(false);
+  const [bulkCategoryValue, setBulkCategoryValue] = useState<string>('');
+  const [showQuickNewCategoryInput, setShowQuickNewCategoryInput] = useState<boolean>(false);
+  const [newQuickCategoryName, setNewQuickCategoryName] = useState<string>('');
+  const [applyManufacturerChange, setApplyManufacturerChange] = useState<boolean>(false);
+  const [bulkManufacturerValue, setBulkManufacturerValue] = useState<string>('');
+  const [applyRackChange, setApplyRackChange] = useState<boolean>(false);
+  const [bulkRackValue, setBulkRackValue] = useState<string>('');
+  const [clearSelectionAfterBulkEdit, setClearSelectionAfterBulkEdit] = useState<boolean>(true);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -280,6 +295,12 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
     products.forEach(p => p.manufacturer && p.manufacturer.trim() && set.add(p.manufacturer.trim()));
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [companySettings.productManufacturers, products]);
+
+  const uniqueRacks = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach(p => p.rackLocation && p.rackLocation.trim() && set.add(p.rackLocation.trim()));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [products]);
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
@@ -479,6 +500,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
 
   const hasDeletePermission = canUserDelete(currentUser, 'product');
   const hasEditPermission = canUserEdit(currentUser, 'product');
+  const canSelectProducts = hasEditPermission || hasDeletePermission;
 
   const selectedIdSet = useMemo(() => new Set(selectedProductIds), [selectedProductIds]);
   const selectedProductsList = useMemo(
@@ -509,6 +531,171 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
 
   const selectAllFilteredProducts = () => {
     setSelectedProductIds(Array.from(new Set(filteredProducts.map(p => p.id))));
+  };
+
+  const resolveOptionValueForProduct = (product: Product): string => {
+    const resolvedName = resolveProductCategoryName(product, categories).trim().toLowerCase();
+    const matchedOpt = unifiedCategories.find(
+      c => c.name.trim().toLowerCase() === resolvedName || c.id === product.categoryId
+    );
+    return matchedOpt?.id || unifiedCategories[0]?.id || categories[0]?.id || '';
+  };
+
+  const openBulkMetaEditModal = (
+    targets: Product[],
+    focusField?: 'category' | 'manufacturer' | 'rack'
+  ) => {
+    if (!hasEditPermission) {
+      showToast(
+        language === 'bn'
+          ? 'আপনার পণ্যের তথ্য পরিবর্তন করার পারমিশন নেই'
+          : 'You do not have permission to edit products',
+        'error'
+      );
+      return;
+    }
+    if (!targets || targets.length === 0) {
+      showToast(
+        language === 'bn'
+          ? 'পরিবর্তন করার জন্য আগে পণ্য সিলেক্ট করুন।'
+          : 'Please select products first.',
+        'warning'
+      );
+      return;
+    }
+
+    setBulkMetaTargets(targets);
+    setShowQuickNewCategoryInput(false);
+    setNewQuickCategoryName('');
+
+    const firstCatVal = resolveOptionValueForProduct(targets[0]);
+    const sameCat = targets.every(t => resolveOptionValueForProduct(t) === firstCatVal);
+    setBulkCategoryValue(sameCat ? firstCatVal : unifiedCategories[0]?.id || categories[0]?.id || '');
+
+    const firstMan = (targets[0].manufacturer || '').trim();
+    const sameMan = targets.every(t => (t.manufacturer || '').trim() === firstMan);
+    setBulkManufacturerValue(sameMan ? firstMan : '');
+
+    const firstRack = (targets[0].rackLocation || '').trim();
+    const sameRack = targets.every(t => (t.rackLocation || '').trim() === firstRack);
+    setBulkRackValue(sameRack ? firstRack : '');
+
+    if (focusField) {
+      setApplyCategoryChange(focusField === 'category');
+      setApplyManufacturerChange(focusField === 'manufacturer');
+      setApplyRackChange(focusField === 'rack');
+    } else {
+      setApplyCategoryChange(true);
+      setApplyManufacturerChange(false);
+      setApplyRackChange(false);
+    }
+
+    setBulkMetaModalOpen(true);
+  };
+
+  const handleQuickCreateCategoryInBulkModal = () => {
+    const cleanName = newQuickCategoryName.trim();
+    if (!cleanName) {
+      showToast(
+        language === 'bn' ? 'নতুন ক্যাটাগরির নাম লিখুন।' : 'Please enter new category name.',
+        'warning'
+      );
+      return;
+    }
+    const existing = categories.find(
+      c => c.name.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (existing) {
+      setBulkCategoryValue(existing.id);
+      setApplyCategoryChange(true);
+      setShowQuickNewCategoryInput(false);
+      setNewQuickCategoryName('');
+      showToast(
+        language === 'bn'
+          ? `"${existing.name}" ইতিমধ্যেই আছে, সিলেক্ট করা হয়েছে।`
+          : `"${existing.name}" already exists and has been selected.`,
+        'info'
+      );
+      return;
+    }
+    const created = addCategory({
+      name: cleanName,
+      nameBn: cleanName,
+      code: cleanName.slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CAT',
+    });
+    setBulkCategoryValue(created.id);
+    setApplyCategoryChange(true);
+    setShowQuickNewCategoryInput(false);
+    setNewQuickCategoryName('');
+  };
+
+  const handleApplyBulkMetaUpdate = () => {
+    if (!applyCategoryChange && !applyManufacturerChange && !applyRackChange) {
+      showToast(
+        language === 'bn'
+          ? 'কমপক্ষে Category, Brand / Company অথবা Rack এর যেকোনো একটি নির্বাচন করুন।'
+          : 'Please enable at least one field (Category, Brand / Company, or Rack) to update.',
+        'warning'
+      );
+      return;
+    }
+
+    if (applyCategoryChange && !bulkCategoryValue) {
+      showToast(
+        language === 'bn' ? 'একটি Category সিলেক্ট করুন।' : 'Please select a Category.',
+        'warning'
+      );
+      return;
+    }
+
+    let targetCategoryId: string | undefined;
+    let targetCategoryName: string | undefined;
+
+    if (applyCategoryChange) {
+      const selectedOpt = unifiedCategories.find(c => c.id === bulkCategoryValue);
+      if (bulkCategoryValue.startsWith('name::')) {
+        const virtualName = selectedOpt?.name || bulkCategoryValue.slice('name::'.length);
+        const realMatch = categories.find(
+          c => c.name.trim().toLowerCase() === virtualName.trim().toLowerCase()
+        );
+        if (realMatch) {
+          targetCategoryId = realMatch.id;
+          targetCategoryName = realMatch.name;
+        } else {
+          const created = addCategory({
+            name: virtualName,
+            nameBn: virtualName,
+            code: virtualName.slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CAT',
+          });
+          targetCategoryId = created.id;
+          targetCategoryName = created.name;
+        }
+      } else {
+        targetCategoryId = bulkCategoryValue;
+        targetCategoryName = selectedOpt?.name || categories.find(c => c.id === bulkCategoryValue)?.name;
+      }
+    }
+
+    const updatedCount = updateProductsBulk(
+      bulkMetaTargets.map(p => p.id),
+      {
+        updateCategory: applyCategoryChange,
+        categoryId: targetCategoryId,
+        categoryName: targetCategoryName,
+        updateManufacturer: applyManufacturerChange,
+        manufacturer: bulkManufacturerValue,
+        updateRackLocation: applyRackChange,
+        rackLocation: bulkRackValue,
+      }
+    );
+
+    if (updatedCount > 0) {
+      if (clearSelectionAfterBulkEdit && bulkMetaTargets.length > 1) {
+        const updatedIdSet = new Set(bulkMetaTargets.map(p => p.id));
+        setSelectedProductIds(prev => prev.filter(id => !updatedIdSet.has(id)));
+      }
+      setBulkMetaModalOpen(false);
+    }
   };
 
   const handleDelete = (p: Product) => {
@@ -1672,17 +1859,17 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
       /* 6. Products Table or Logs Table */
       <div className="space-y-3">
         {/* Bulk Selection Floating Action Bar */}
-        {hasDeletePermission &&
+        {canSelectProducts &&
           activeTab !== 'return-logs' &&
           activeTab !== 'write-off-logs' &&
           activeTab !== 'replace-logs' &&
           selectedProductsList.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl shadow-xs text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl shadow-xs text-xs">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold font-mono">
+                <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold font-mono">
                   {selectedProductsList.length}
                 </span>
-                <span className="font-bold text-rose-900 dark:text-rose-200">
+                <span className="font-bold text-indigo-950 dark:text-indigo-200">
                   {language === 'bn'
                     ? `${selectedProductsList.length}টি পণ্য সিলেক্ট করা হয়েছে`
                     : `${selectedProductsList.length} product(s) selected`}
@@ -1691,7 +1878,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                   <button
                     type="button"
                     onClick={selectAllFilteredProducts}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer transition-colors"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900/40 cursor-pointer transition-colors"
                   >
                     {language === 'bn'
                       ? `ফিল্টারকৃত সবগুলো সিলেক্ট করুন (${filteredProducts.length}টি)`
@@ -1700,7 +1887,21 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {hasEditPermission && (
+                  <button
+                    type="button"
+                    onClick={() => openBulkMetaEditModal(selectedProductsList)}
+                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>
+                      {language === 'bn'
+                        ? `Category / Brand / Rack পরিবর্তন (${selectedProductsList.length})`
+                        : `Edit Category / Brand / Rack (${selectedProductsList.length})`}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSelectedProductIds([])}
@@ -1709,18 +1910,20 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                   <X className="w-3.5 h-3.5" />
                   <span>{language === 'bn' ? 'সিলেকশন বাতিল' : 'Clear Selection'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleBulkDeleteRequest}
-                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>
-                    {language === 'bn'
-                      ? `নির্বাচিত পণ্য ডিলিট করুন (${selectedProductsList.length})`
-                      : `Delete Selected (${selectedProductsList.length})`}
-                  </span>
-                </button>
+                {hasDeletePermission && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDeleteRequest}
+                    className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {language === 'bn'
+                        ? `নির্বাচিত পণ্য ডিলিট করুন (${selectedProductsList.length})`
+                        : `Delete Selected (${selectedProductsList.length})`}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1854,7 +2057,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                   </div>
                 ) : (
                   <>
-                    {hasDeletePermission && (
+                    {canSelectProducts && (
                       <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-850 flex items-center justify-between text-xs border-b border-zinc-200 dark:border-zinc-800">
                         <label className="flex items-center gap-2 font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer">
                           <input
@@ -1864,7 +2067,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                               if (el) el.indeterminate = someVisibleSelected;
                             }}
                             onChange={toggleSelectAllVisible}
-                            className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600"
+                            className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
                           />
                           <span>{language === 'bn' ? 'সবগুলো সিলেক্ট করুন' : 'Select All Visible'}</span>
                         </label>
@@ -1895,7 +2098,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                           key={p.id}
                           className={`p-3 space-y-2.5 text-xs ${
                             isSelected
-                              ? 'bg-rose-50/60 dark:bg-rose-950/25'
+                              ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
                               : itemExpired
                               ? 'bg-rose-50/40 dark:bg-rose-950/20'
                               : itemExpiringSoon
@@ -1905,13 +2108,13 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-start gap-2 min-w-0 flex-1">
-                              {hasDeletePermission && (
+                              {canSelectProducts && (
                                 <input
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={() => toggleProductSelection(p.id)}
                                   aria-label={`Select ${p.name}`}
-                                  className="mt-1 w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 shrink-0"
+                                  className="mt-1 w-4 h-4 rounded border-zinc-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600 shrink-0"
                                 />
                               )}
                               {p.imageUrl || p.image ? (
@@ -1957,15 +2160,51 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                             </div>
                             <div>
                               <span className="text-zinc-400 text-[10px] block">Brand / Company</span>
-                              <div className="font-medium text-zinc-800 dark:text-zinc-200 break-words">{p.manufacturer || '—'}</div>
+                              {hasEditPermission ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openBulkMetaEditModal([p], 'manufacturer')}
+                                  className="text-left font-medium text-zinc-800 dark:text-zinc-200 hover:text-indigo-600 dark:hover:text-indigo-400 inline-flex items-center gap-1 break-words cursor-pointer group"
+                                  title={language === 'bn' ? 'ক্লিক করে Brand / Company পরিবর্তন করুন' : 'Click to change Brand / Company'}
+                                >
+                                  <span>{p.manufacturer || '—'}</span>
+                                  <Edit2 className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100 text-indigo-500 shrink-0" />
+                                </button>
+                              ) : (
+                                <div className="font-medium text-zinc-800 dark:text-zinc-200 break-words">{p.manufacturer || '—'}</div>
+                              )}
                             </div>
                             <div>
                               <span className="text-zinc-400 text-[10px] block">Category</span>
-                              <div className="font-medium text-zinc-800 dark:text-zinc-200 break-words">{resolvedCategory || '—'}</div>
+                              {hasEditPermission ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openBulkMetaEditModal([p], 'category')}
+                                  className="text-left font-medium text-zinc-800 dark:text-zinc-200 hover:text-indigo-600 dark:hover:text-indigo-400 inline-flex items-center gap-1 break-words cursor-pointer group"
+                                  title={language === 'bn' ? 'ক্লিক করে Category পরিবর্তন করুন' : 'Click to change Category'}
+                                >
+                                  <span>{resolvedCategory || '—'}</span>
+                                  <Edit2 className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100 text-indigo-500 shrink-0" />
+                                </button>
+                              ) : (
+                                <div className="font-medium text-zinc-800 dark:text-zinc-200 break-words">{resolvedCategory || '—'}</div>
+                              )}
                             </div>
                             <div>
                               <span className="text-zinc-400 text-[10px] block">Rack</span>
-                              <div className="font-mono text-zinc-700 dark:text-zinc-300 break-words">{p.rackLocation || '—'}</div>
+                              {hasEditPermission ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openBulkMetaEditModal([p], 'rack')}
+                                  className="text-left font-mono text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 inline-flex items-center gap-1 break-words cursor-pointer group"
+                                  title={language === 'bn' ? 'ক্লিক করে Rack পরিবর্তন করুন' : 'Click to change Rack'}
+                                >
+                                  <span>{p.rackLocation || '—'}</span>
+                                  <Edit2 className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100 text-indigo-500 shrink-0" />
+                                </button>
+                              ) : (
+                                <div className="font-mono text-zinc-700 dark:text-zinc-300 break-words">{p.rackLocation || '—'}</div>
+                              )}
                             </div>
                             <div>
                               <span className="text-zinc-400 text-[10px] block">Barcode</span>
@@ -2078,7 +2317,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                   <tr>
                     <th className="py-2.5 px-1 w-9 text-center font-mono">
                       <div className="flex flex-col items-center gap-0.5">
-                        {hasDeletePermission && (
+                        {canSelectProducts && (
                           <input
                             type="checkbox"
                             checked={allVisibleSelected}
@@ -2087,7 +2326,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                             }}
                             onChange={toggleSelectAllVisible}
                             title={language === 'bn' ? 'সবগুলো সিলেক্ট/আনসিলেক্ট করুন' : 'Select / Deselect All'}
-                            className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600"
+                            className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
                           />
                         )}
                         <span className="text-[9px]">#</span>
@@ -2159,7 +2398,7 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                           key={p.id}
                           className={`hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors ${
                             isSelected
-                              ? 'bg-rose-50/60 dark:bg-rose-950/25'
+                              ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
                               : itemExpired
                               ? 'bg-rose-50/40 dark:bg-rose-950/20'
                               : itemExpiringSoon
@@ -2170,13 +2409,13 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                           {/* Checkbox + Serial */}
                           <td className="py-2 px-1 text-center font-mono text-[10px] font-semibold text-zinc-400 align-top">
                             <div className="flex flex-col items-center gap-0.5 pt-0.5">
-                              {hasDeletePermission && (
+                              {canSelectProducts && (
                                 <input
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={() => toggleProductSelection(p.id)}
                                   aria-label={`Select ${p.name}`}
-                                  className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600"
+                                  className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
                                 />
                               )}
                               <span>{rowNumber}</span>
@@ -2235,17 +2474,53 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
 
                           {/* 3. Brand / Company */}
                           <td className="py-2 px-1.5 align-top text-zinc-700 dark:text-zinc-300 break-words">
-                            {p.manufacturer || '—'}
+                            {hasEditPermission ? (
+                              <button
+                                type="button"
+                                onClick={() => openBulkMetaEditModal([p], 'manufacturer')}
+                                title={language === 'bn' ? 'ক্লিক করে Brand / Company পরিবর্তন করুন' : 'Click to change Brand / Company'}
+                                className="w-full text-left inline-flex items-start gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer group rounded px-1 -mx-1 py-0.5 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 transition-colors"
+                              >
+                                <span className="break-words min-w-0 flex-1">{p.manufacturer || '—'}</span>
+                                <Edit2 className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-indigo-500 shrink-0 mt-0.5" />
+                              </button>
+                            ) : (
+                              p.manufacturer || '—'
+                            )}
                           </td>
 
                           {/* 4. Category */}
                           <td className="py-2 px-1.5 align-top font-medium text-zinc-700 dark:text-zinc-200 break-words">
-                            {resolvedCategory || '—'}
+                            {hasEditPermission ? (
+                              <button
+                                type="button"
+                                onClick={() => openBulkMetaEditModal([p], 'category')}
+                                title={language === 'bn' ? 'ক্লিক করে Category পরিবর্তন করুন' : 'Click to change Category'}
+                                className="w-full text-left inline-flex items-start gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer group rounded px-1 -mx-1 py-0.5 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 transition-colors"
+                              >
+                                <span className="break-words min-w-0 flex-1">{resolvedCategory || '—'}</span>
+                                <Edit2 className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-indigo-500 shrink-0 mt-0.5" />
+                              </button>
+                            ) : (
+                              resolvedCategory || '—'
+                            )}
                           </td>
 
                           {/* 5. Rack */}
                           <td className="py-2 px-1 align-top font-mono text-[10.5px] text-zinc-600 dark:text-zinc-300 break-words">
-                            {p.rackLocation || '—'}
+                            {hasEditPermission ? (
+                              <button
+                                type="button"
+                                onClick={() => openBulkMetaEditModal([p], 'rack')}
+                                title={language === 'bn' ? 'ক্লিক করে Rack পরিবর্তন করুন' : 'Click to change Rack'}
+                                className="w-full text-left inline-flex items-start gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer group rounded px-1 -mx-1 py-0.5 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 transition-colors"
+                              >
+                                <span className="break-words min-w-0 flex-1">{p.rackLocation || '—'}</span>
+                                <Edit2 className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-indigo-500 shrink-0 mt-0.5" />
+                              </button>
+                            ) : (
+                              p.rackLocation || '—'
+                            )}
                           </td>
 
                           {/* 6. Barcode */}
@@ -2744,6 +3019,304 @@ export const ProductsListView: React.FC<ProductsListViewProps> = ({
                     : language === 'bn'
                       ? 'হ্যাঁ, ডিলিট করুন'
                       : 'Yes, Delete'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Bulk / Quick Update Category, Brand / Company, Rack Modal */}
+      {bulkMetaModalOpen && bulkMetaTargets.length > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-2xs p-3 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 text-xs my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400">
+                  <Tag className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-zinc-900 dark:text-white">
+                    {bulkMetaTargets.length === 1
+                      ? language === 'bn'
+                        ? 'Category / Brand / Rack পরিবর্তন'
+                        : 'Change Category / Brand / Rack'
+                      : language === 'bn'
+                        ? `নির্বাচিত ${bulkMetaTargets.length}টি পণ্যের Category / Brand / Rack পরিবর্তন`
+                        : `Bulk Update ${bulkMetaTargets.length} Products`}
+                  </h3>
+                  <p className="text-[11px] text-zinc-500">
+                    {language === 'bn'
+                      ? 'যে ফিল্ডগুলো পরিবর্তন করতে চান সেগুলোতে টিক দিয়ে নতুন মান সিলেক্ট করুন।'
+                      : 'Check the fields you want to change and choose new values.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkMetaModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Selected Products Preview */}
+            {bulkMetaTargets.length === 1 ? (
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 space-y-1">
+                <div className="font-bold text-zinc-900 dark:text-white text-sm">
+                  {bulkMetaTargets[0].name}
+                </div>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 font-mono">
+                  <span>Category: {resolveProductCategoryName(bulkMetaTargets[0], categories)}</span>
+                  <span>Brand: {bulkMetaTargets[0].manufacturer || '—'}</span>
+                  <span>Rack: {bulkMetaTargets[0].rackLocation || '—'}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 space-y-1 max-h-28 overflow-y-auto">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  {language === 'bn'
+                    ? `নির্বাচিত পণ্যসমূহ (${bulkMetaTargets.length}টি):`
+                    : `Selected Products (${bulkMetaTargets.length}):`}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {bulkMetaTargets.slice(0, 12).map(prod => (
+                    <span
+                      key={prod.id}
+                      className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-[180px]"
+                    >
+                      {prod.name}
+                    </span>
+                  ))}
+                  {bulkMetaTargets.length > 12 && (
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                      +{bulkMetaTargets.length - 12} {language === 'bn' ? 'আরও' : 'more'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 1. Category Editor */}
+            <div
+              className={`p-3 rounded-xl border transition-colors space-y-2 ${
+                applyCategoryChange
+                  ? 'bg-blue-50/50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-800'
+                  : 'bg-zinc-50/50 dark:bg-zinc-850 border-zinc-200 dark:border-zinc-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={applyCategoryChange}
+                    onChange={e => setApplyCategoryChange(e.target.checked)}
+                    className="w-4 h-4 rounded border-zinc-300 text-blue-600 cursor-pointer accent-blue-600"
+                  />
+                  <Tag className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{language === 'bn' ? 'Category (ক্যাটাগরি) পরিবর্তন করুন' : 'Change Category'}</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickNewCategoryInput(prev => !prev)}
+                  className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{language === 'bn' ? (showQuickNewCategoryInput ? 'বন্ধ করুন' : 'নতুন Category') : (showQuickNewCategoryInput ? 'Close' : 'New Category')}</span>
+                </button>
+              </div>
+
+              <select
+                value={bulkCategoryValue}
+                onChange={e => {
+                  setBulkCategoryValue(e.target.value);
+                  setApplyCategoryChange(true);
+                }}
+                className="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium text-zinc-900 dark:text-white cursor-pointer"
+              >
+                {unifiedCategories.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.nameBn && c.nameBn !== c.name ? `(${c.nameBn})` : ''}
+                  </option>
+                ))}
+              </select>
+
+              {showQuickNewCategoryInput && (
+                <div className="flex gap-1.5 pt-1">
+                  <input
+                    type="text"
+                    value={newQuickCategoryName}
+                    onChange={e => setNewQuickCategoryName(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleQuickCreateCategoryInBulkModal();
+                      }
+                    }}
+                    placeholder={language === 'bn' ? 'নতুন ক্যাটাগরির নাম লিখুন...' : 'Enter new category name...'}
+                    className="flex-1 px-2.5 py-1.5 bg-white dark:bg-zinc-900 border border-blue-300 dark:border-blue-700 rounded-lg text-xs text-zinc-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleQuickCreateCategoryInBulkModal}
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs cursor-pointer"
+                  >
+                    {language === 'bn' ? 'যুক্ত করুন' : 'Add'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Brand / Company Editor */}
+            <div
+              className={`p-3 rounded-xl border transition-colors space-y-2 ${
+                applyManufacturerChange
+                  ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-300 dark:border-indigo-800'
+                  : 'bg-zinc-50/50 dark:bg-zinc-850 border-zinc-200 dark:border-zinc-800'
+              }`}
+            >
+              <label className="flex items-center gap-2 font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={applyManufacturerChange}
+                  onChange={e => setApplyManufacturerChange(e.target.checked)}
+                  className="w-4 h-4 rounded border-zinc-300 text-indigo-600 cursor-pointer accent-indigo-600"
+                />
+                <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{language === 'bn' ? 'Brand / Company (কোম্পানি / ব্র্যান্ড) পরিবর্তন করুন' : 'Change Brand / Company'}</span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={uniqueManufacturers.includes(bulkManufacturerValue) ? bulkManufacturerValue : ''}
+                  onChange={e => {
+                    setBulkManufacturerValue(e.target.value);
+                    setApplyManufacturerChange(true);
+                  }}
+                  className="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium text-zinc-900 dark:text-white cursor-pointer"
+                >
+                  <option value="">
+                    {language === 'bn' ? '-- তালিকা থেকে সিলেক্ট --' : '-- Select Existing Brand --'}
+                  </option>
+                  {uniqueManufacturers.map(m => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  list="bulk-manufacturers-list"
+                  value={bulkManufacturerValue}
+                  onChange={e => {
+                    setBulkManufacturerValue(e.target.value);
+                    setApplyManufacturerChange(true);
+                  }}
+                  placeholder={language === 'bn' ? 'অথবা নতুন Brand লিখুন (ফাঁকা = মুছুন)' : 'Or type brand (blank = clear)'}
+                  className="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs text-zinc-900 dark:text-white"
+                />
+                <datalist id="bulk-manufacturers-list">
+                  {uniqueManufacturers.map(m => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+
+            {/* 3. Rack Location Editor */}
+            <div
+              className={`p-3 rounded-xl border transition-colors space-y-2 ${
+                applyRackChange
+                  ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800'
+                  : 'bg-zinc-50/50 dark:bg-zinc-850 border-zinc-200 dark:border-zinc-800'
+              }`}
+            >
+              <label className="flex items-center gap-2 font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={applyRackChange}
+                  onChange={e => setApplyRackChange(e.target.checked)}
+                  className="w-4 h-4 rounded border-zinc-300 text-emerald-600 cursor-pointer accent-emerald-600"
+                />
+                <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{language === 'bn' ? 'Rack (র‍্যাক লোকেশন) পরিবর্তন করুন' : 'Change Rack Location'}</span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={uniqueRacks.includes(bulkRackValue) ? bulkRackValue : ''}
+                  onChange={e => {
+                    setBulkRackValue(e.target.value);
+                    setApplyRackChange(true);
+                  }}
+                  className="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-medium text-zinc-900 dark:text-white cursor-pointer"
+                >
+                  <option value="">
+                    {language === 'bn' ? '-- তালিকা থেকে Rack সিলেক্ট --' : '-- Select Existing Rack --'}
+                  </option>
+                  {uniqueRacks.map(r => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  list="bulk-racks-list"
+                  value={bulkRackValue}
+                  onChange={e => {
+                    setBulkRackValue(e.target.value);
+                    setApplyRackChange(true);
+                  }}
+                  placeholder={language === 'bn' ? 'অথবা Rack লিখুন (যেমন: Rack A-01)' : 'Or type rack (blank = clear)'}
+                  className="w-full px-3 py-2 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs font-mono text-zinc-900 dark:text-white"
+                />
+                <datalist id="bulk-racks-list">
+                  {uniqueRacks.map(r => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+
+            {bulkMetaTargets.length > 1 && (
+              <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearSelectionAfterBulkEdit}
+                  onChange={e => setClearSelectionAfterBulkEdit(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded border-zinc-300 text-indigo-600 accent-indigo-600 cursor-pointer"
+                />
+                <span>
+                  {language === 'bn'
+                    ? 'সেভ করার পর সিলেকশন খালি করুন'
+                    : 'Clear product selection after saving'}
+                </span>
+              </label>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setBulkMetaModalOpen(false)}
+                className="px-4 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold cursor-pointer"
+              >
+                {language === 'bn' ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyBulkMetaUpdate}
+                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>
+                  {bulkMetaTargets.length === 1
+                    ? language === 'bn'
+                      ? 'পরিবর্তন সেভ করুন'
+                      : 'Save Changes'
+                    : language === 'bn'
+                      ? `${bulkMetaTargets.length}টি পণ্যে সেভ করুন`
+                      : `Apply to ${bulkMetaTargets.length} Products`}
                 </span>
               </button>
             </div>
